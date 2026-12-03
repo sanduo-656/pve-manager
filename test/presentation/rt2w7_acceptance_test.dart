@@ -16,8 +16,13 @@ void main() {
     'exports rt2w7 resources and R5YnD login at reference pixel sizes',
     (tester) async {
       tester.view.devicePixelRatio = 1;
+      // These are phone reference layouts, including the enlarged 720px view.
+      tester.view.display.size = const Size(390, 905);
+      tester.view.display.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.display.resetSize);
+      addTearDown(tester.view.display.resetDevicePixelRatio);
       await tester.runAsync(loadRt2w7Fonts);
       final directory = Directory(
         Platform.environment['PVE_SCREENSHOT_DIR'] ?? 'build/rt2w7/screenshots',

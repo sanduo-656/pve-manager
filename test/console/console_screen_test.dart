@@ -9,11 +9,13 @@ void main() {
   var cookieAttempts = 0;
   var rejectOrientation = false;
   var rejectDisplayMode = false;
+  final orientations = <List<dynamic>>[];
 
   setUp(() {
     cookieAttempts = 0;
     rejectOrientation = false;
     rejectDisplayMode = false;
+    orientations.clear();
     binding.defaultBinaryMessenger.setMockMethodCallHandler(cookieChannel, (
       call,
     ) async {
@@ -29,6 +31,9 @@ void main() {
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
       (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          orientations.add(List<dynamic>.from(call.arguments as List));
+        }
         if ((rejectOrientation &&
                 call.method == 'SystemChrome.setPreferredOrientations') ||
             (rejectDisplayMode &&
@@ -51,7 +56,17 @@ void main() {
     );
   });
 
-  Future<void> openConsole(WidgetTester tester) async {
+  Future<void> openConsole(WidgetTester tester, {bool tablet = false}) async {
+    tester.view.display.devicePixelRatio = tablet ? 2 : 3;
+    tester.view.display.size = tablet
+        ? const Size(2560, 1600)
+        : const Size(1080, 2400);
+    tester.view.physicalSize = tester.view.display.size;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.display.resetSize();
+      tester.view.display.resetDevicePixelRatio();
+    });
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -139,6 +154,31 @@ void main() {
 
     expect(find.text('Open console'), findsOneWidget);
     expect(find.text('VM 101'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Pad console offers no portrait switch and restores landscape', (
+    tester,
+  ) async {
+    await openConsole(tester, tablet: true);
+    expect(find.byTooltip('切换为横屏'), findsNothing);
+    expect(find.byTooltip('切换为竖屏'), findsNothing);
+
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open console'), findsOneWidget);
+    expect(orientations, isNotEmpty);
+    expect(
+      orientations.every(
+        (value) =>
+            value.length == 2 &&
+            value.contains('DeviceOrientation.landscapeLeft') &&
+            value.contains('DeviceOrientation.landscapeRight'),
+      ),
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();

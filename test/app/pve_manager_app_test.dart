@@ -77,8 +77,12 @@ void main() {
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
+      tester.view.display.size = const Size(390, 844);
+      tester.view.display.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.display.resetSize);
+      addTearDown(tester.view.display.resetDevicePixelRatio);
       final store = ConnectionStore(
         metadataStore: _MemoryMetadataStore(),
         secretStore: _MemorySecretStore(),
