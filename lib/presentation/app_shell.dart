@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/platform/device_layout.dart';
 import 'theme/pve_theme.dart';
 import 'view_models.dart';
 import 'widgets/pve_icon.dart';
@@ -25,13 +26,18 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tablet = DeviceLayout.isTabletOf(context);
     final textScaler = MediaQuery.textScalerOf(context);
     final subtitle = switch (selectedSection) {
       AppSection.resources => '你的基础设施，一目了然',
       AppSection.nodes => '集群节点与运行状态',
       AppSection.connections => '管理你的服务器连接',
     };
-    final titleStyle = PveTheme.text(25, 36, weight: FontWeight.w700);
+    final titleStyle = PveTheme.text(
+      tablet ? 22 : 25,
+      tablet ? 30 : 36,
+      weight: FontWeight.w700,
+    );
     final subtitleStyle = PveTheme.text(12, 17, color: const Color(0xFF68758C));
     // Scaffold needs the app-bar height before laying out its child. Measure
     // wrapped text at the available width so large fonts and versioned titles
@@ -53,11 +59,11 @@ class AppShell extends StatelessWidget {
     }
 
     final headerHeight =
-        (34 +
+        ((tablet ? 24 : 34) +
                 textHeight(title, titleStyle) +
                 4 +
                 textHeight(subtitle, subtitleStyle))
-            .clamp(91.0, double.infinity);
+            .clamp(tablet ? 75.0 : 91.0, double.infinity);
     final navigationHeight = (37 + textScaler.scale(11) * 16 / 11).clamp(
       66.0,
       double.infinity,
@@ -69,7 +75,7 @@ class AppShell extends StatelessWidget {
               child: SafeArea(
                 bottom: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 22),
+                  padding: EdgeInsets.fromLTRB(22, 12, 22, tablet ? 12 : 22),
                   child: Row(
                     children: [
                       Expanded(
@@ -90,42 +96,100 @@ class AppShell extends StatelessWidget {
               ),
             )
           : null,
-      body: SafeArea(top: !showAppBar, bottom: false, child: body),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        minimum: const EdgeInsets.only(bottom: 14),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Container(
-            key: const ValueKey('app-navigation-bar'),
-            height: navigationHeight,
-            padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(33),
-            ),
-            foregroundDecoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(33),
-              border: Border.all(color: const Color(0xFFE6EAF1)),
-            ),
-            child: Row(
-              children: [
-                for (final section in AppSection.values) ...[
-                  if (section != AppSection.resources) const SizedBox(width: 5),
-                  Expanded(
-                    child: _NavigationItem(
-                      section: section,
-                      selected: section == selectedSection,
-                      onTap: () => onSectionSelected(section),
-                    ),
+      body: SafeArea(
+        top: !showAppBar,
+        bottom: tablet,
+        child: tablet
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _TabletNavigation(
+                    selectedSection: selectedSection,
+                    onSectionSelected: onSectionSelected,
                   ),
+                  const VerticalDivider(width: 1, thickness: 1),
+                  Expanded(child: body),
                 ],
-              ],
+              )
+            : body,
+      ),
+      bottomNavigationBar: tablet
+          ? null
+          : SafeArea(
+              top: false,
+              minimum: const EdgeInsets.only(bottom: 14),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Container(
+                  key: const ValueKey('app-navigation-bar'),
+                  height: navigationHeight,
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(33),
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(33),
+                    border: Border.all(color: const Color(0xFFE6EAF1)),
+                  ),
+                  child: Row(
+                    children: [
+                      for (final section in AppSection.values) ...[
+                        if (section != AppSection.resources)
+                          const SizedBox(width: 5),
+                        Expanded(
+                          child: _NavigationItem(
+                            section: section,
+                            selected: section == selectedSection,
+                            onTap: () => onSectionSelected(section),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
+      floatingActionButton: floatingActionButton,
+    );
+  }
+}
+
+class _TabletNavigation extends StatelessWidget {
+  const _TabletNavigation({
+    required this.selectedSection,
+    required this.onSectionSelected,
+  });
+
+  final AppSection selectedSection;
+  final ValueChanged<AppSection> onSectionSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      key: const ValueKey('app-navigation-rail'),
+      width: 88,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Column(
+          children: [
+            for (final section in AppSection.values)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                child: SizedBox(
+                  height: (48 + MediaQuery.textScalerOf(context).scale(16))
+                      .clamp(72.0, double.infinity),
+                  width: double.infinity,
+                  child: _NavigationItem(
+                    section: section,
+                    selected: selectedSection == section,
+                    onTap: () => onSectionSelected(section),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
-      floatingActionButton: floatingActionButton,
     );
   }
 }

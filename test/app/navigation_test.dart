@@ -14,8 +14,13 @@ void main() {
       (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = viewport;
+        // Keep the original phone-navigation contract at both test widths.
+        tester.view.display.size = const Size(390, 844);
+        tester.view.display.devicePixelRatio = 1;
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.display.resetSize);
+        addTearDown(tester.view.display.resetDevicePixelRatio);
         final controller = _NavigationController()..selectResource(_resource);
         await tester.pumpWidget(
           ProviderScope(

@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/platform/device_layout.dart';
 import '../features/console/console.dart';
 import '../presentation/presentation.dart';
 import 'app_controller.dart';
@@ -92,7 +93,7 @@ class _PveManagerAppState extends State<PveManagerApp> {
           systemNavigationBarColor: PveTheme.background,
           systemNavigationBarIconBrightness: Brightness.dark,
         ),
-        child: child!,
+        child: DeviceLayoutScope(child: child!),
       ),
       locale: const Locale('zh', 'CN'),
       supportedLocales: const <Locale>[Locale('zh', 'CN'), Locale('en')],
@@ -142,11 +143,13 @@ class _HomePageState extends ConsumerState<HomePage>
     _scheduleNotice(controller);
     _scheduleFirstConnection(controller);
 
-    final hasCompactDetail = switch (controller.section) {
+    final hasSelectedDetail = switch (controller.section) {
       AppSection.resources => controller.selectedResource != null,
       AppSection.nodes => controller.selectedNode != null,
       AppSection.connections => false,
     };
+    final hasCompactDetail =
+        hasSelectedDetail && !AdaptiveMasterDetail.isDualPane(context);
     return PopScope(
       canPop: !hasCompactDetail,
       onPopInvokedWithResult: (didPop, result) {
@@ -281,7 +284,9 @@ class _ResourcesPage extends StatelessWidget {
       ),
       detail: ResourceDetailPane(
         resource: selected,
-        onBack: () => controller.selectResource(null),
+        onBack: AdaptiveMasterDetail.isDualPane(context)
+            ? null
+            : () => controller.selectResource(null),
         onStart: (item) =>
             controller.runResourceAction(item, ResourcePowerAction.start),
         onShutdown: (item) =>
@@ -334,7 +339,9 @@ class _NodesPage extends StatelessWidget {
         onMonitoringTimeframeChanged: controller.setNodeMonitoringTimeframe,
         onRefreshMonitoring: () =>
             controller.refreshNodeMonitoring(forceHistory: true),
-        onBack: () => controller.selectNode(null),
+        onBack: AdaptiveMasterDetail.isDualPane(context)
+            ? null
+            : () => controller.selectNode(null),
         onShutdown: (item) =>
             controller.runNodeAction(item, NodePowerAction.shutdown),
         onReboot: (item) =>

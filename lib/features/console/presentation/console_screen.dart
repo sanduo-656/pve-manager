@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import '../../../core/platform/device_layout.dart';
 import '../data/console_cookie_bridge.dart';
 import '../domain/console_security.dart';
 
@@ -40,6 +41,7 @@ class _ConsoleScreenState extends State<ConsoleScreen> {
   String? _errorMessage;
   int _progress = 0;
   bool _isLandscape = false;
+  bool _isTabletDevice = false;
   bool _isImmersive = true;
   bool _isLeaving = false;
   bool _cookieWasSet = false;
@@ -57,6 +59,12 @@ class _ConsoleScreenState extends State<ConsoleScreen> {
   void initState() {
     super.initState();
     unawaited(_initialize());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _isTabletDevice = DeviceLayout.isTabletOf(context);
   }
 
   Future<void> _initialize() async {
@@ -359,7 +367,12 @@ class _ConsoleScreenState extends State<ConsoleScreen> {
   }
 
   Future<void> _toggleOrientation() async {
-    if (_orientationChangeInFlight || _isDisposed || _isLeaving) return;
+    if (_isTabletDevice ||
+        _orientationChangeInFlight ||
+        _isDisposed ||
+        _isLeaving) {
+      return;
+    }
     _orientationChangeInFlight = true;
     final bool landscape = !_isLandscape;
     try {
@@ -422,7 +435,9 @@ class _ConsoleScreenState extends State<ConsoleScreen> {
     await _clearAuthCookie();
     // A native display error must not trap the user on the console page.
     try {
-      await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[]);
+      await SystemChrome.setPreferredOrientations(
+        DeviceLayout.preferredOrientations(isTablet: _isTabletDevice),
+      );
     } on Object {
       // Continue restoring the remaining platform state and leaving the page.
     }
@@ -496,15 +511,16 @@ class _ConsoleScreenState extends State<ConsoleScreen> {
               onPressed: _reload,
               icon: const Icon(Icons.refresh),
             ),
-            IconButton(
-              tooltip: _isLandscape ? '切换为竖屏' : '切换为横屏',
-              onPressed: _toggleOrientation,
-              icon: Icon(
-                _isLandscape
-                    ? Icons.stay_current_portrait
-                    : Icons.stay_current_landscape,
+            if (!_isTabletDevice)
+              IconButton(
+                tooltip: _isLandscape ? '切换为竖屏' : '切换为横屏',
+                onPressed: _toggleOrientation,
+                icon: Icon(
+                  _isLandscape
+                      ? Icons.stay_current_portrait
+                      : Icons.stay_current_landscape,
+                ),
               ),
-            ),
             IconButton(
               tooltip: _isImmersive ? '退出沉浸模式' : '进入沉浸模式',
               onPressed: _toggleImmersiveMode,
