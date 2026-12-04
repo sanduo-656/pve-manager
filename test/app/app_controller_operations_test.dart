@@ -90,7 +90,7 @@ void main() {
     expect(launch?.node, 'pve-b');
     harness.allowConsole = false;
     expect(await harness.controller.consoleLaunchFor(resource), isNull);
-    expect(harness.controller.notice, contains('没有执行此操作的权限'));
+    expect(harness.controller.notice, contains('没有控制台权限'));
     expect(harness.powerRequests, isEmpty);
   });
 
@@ -297,7 +297,7 @@ void main() {
       expect(harness.controller.nodeViewModels.single.activeAction, isNull);
       expect(
         harness.controller.nodeViewModels.single.operationMessage,
-        '节点已离线。',
+        '节点已离线，关机任务已完成。',
       );
     },
   );
@@ -582,7 +582,11 @@ class _ControllerHarness {
     }
     if (request.method == 'POST') {
       powerRequests.add(request);
-      resourceStatus = 'running';
+      if (path.endsWith('/stopall')) {
+        resourceStatus = 'stopped';
+      } else if (!path.endsWith('/status')) {
+        resourceStatus = 'running';
+      }
       return _response('UPID:$nodeName:fixture:');
     }
     if (path.contains('/tasks/')) {
@@ -615,7 +619,22 @@ class _FixtureApiClient extends PveApiClient {
     PveNode node,
     PveNodeAction action, {
     Duration timeout = const Duration(minutes: 5),
-  }) => waitForTransition();
+    void Function(List<PveNode>? nodes)? onObservation,
+    bool allowShutdownDisconnectCompletion = false,
+  }) async {
+    await waitForTransition();
+    onObservation?.call([
+      PveNode.fromClusterJson(
+        connectionId: node.connectionId,
+        json: {
+          'type': 'node',
+          'node': node.name,
+          'status': action == PveNodeAction.shutdown ? 'offline' : 'online',
+          'uptime': 0,
+        },
+      ),
+    ]);
+  }
 }
 
 http.Response _response(Object? data) => http.Response(

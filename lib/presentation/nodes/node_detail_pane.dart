@@ -390,7 +390,10 @@ class _NodeNameConfirmationDialogState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('此操作会影响节点 ${widget.nodeName} 上运行的全部工作负载。'),
+            Text(
+              '将先正常关闭节点 ${widget.nodeName} 上的虚拟机和容器，全部确认停止后再${isShutdown ? '关闭' : '重启'}物理机。'
+              '任一来宾关闭失败将中止操作，不会自动强制停止。',
+            ),
             const SizedBox(height: 16),
             Text('输入节点名 ${widget.nodeName} 以确认：'),
             const SizedBox(height: 8),

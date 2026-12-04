@@ -13,8 +13,10 @@ import '../features/nodes/domain/pve_node.dart';
 import '../features/nodes/domain/pve_node_metrics.dart';
 import '../features/resources/domain/pve_permissions.dart';
 import '../features/resources/domain/pve_resource.dart';
+import '../features/resources/domain/pve_task.dart';
 import '../presentation/view_models.dart';
 import '../presentation/nodes/node_monitoring_state.dart';
+import '../presentation/nodes/node_power_task.dart';
 
 final appControllerProvider = ChangeNotifierProvider<AppController>((ref) {
   return AppController()..initialize();
@@ -72,14 +74,30 @@ class AppController extends ChangeNotifier {
   AppController({
     ConnectionStore? store,
     DateTime Function()? now,
+    Future<void> Function(Duration)? operationDelay,
+    this.guestShutdownTimeout = const Duration(minutes: 30),
+    this.guestStatusConfirmationTimeout = const Duration(seconds: 30),
     PveApiClient Function(ConnectionProfile profile, String? pin)?
     clientFactory,
   }) : _store = store ?? ConnectionStore(),
        _now = now ?? DateTime.now,
+       _operationDelay = operationDelay ?? Future<void>.delayed,
        _clientFactory = clientFactory ?? _defaultClientFactory;
 
   final ConnectionStore _store;
   final DateTime Function() _now;
+  final Future<void> Function(Duration) _operationDelay;
+  final Duration guestShutdownTimeout;
+  final Duration guestStatusConfirmationTimeout;
+  final Map<String, NodePowerTaskViewModel> _nodePowerTasks = {};
+  final Set<String> _nodeCommandTasks = {};
+  final Set<String> _recoveredPowerTasks = {};
+  final Set<String> _unavailableNodes = {};
+  final Set<String> _resourceRefreshErrors = {};
+  final Set<String> _nodeRefreshErrors = {};
+  final Map<String, Object> _resourceSampleTokens = {};
+  final Map<String, Object> _nodeSampleTokens = {};
+  final Map<String, DateTime> _resourceUpdatedAt = {};
   final Map<String, NodeMonitoringState> _nodeMonitoring = {};
   final Map<String, Object> _monitoringRequests = {};
   final Map<String, DateTime> _monitoringAttempts = {};
@@ -146,6 +164,60 @@ class AppController extends ChangeNotifier {
   bool get noticeIsError => _noticeIsError;
   int get noticeSerial => _noticeSerial;
 
+  List<NodePowerTaskViewModel> get nodePowerTasks =>
+      List.unmodifiable(_nodePowerTasks.values.toList().reversed);
+
+  String? get latestNodePowerTaskId => _nodePowerTasks.keys.lastOrNull;
+
+  NodePowerTaskViewModel? nodePowerTaskById(String id) => _nodePowerTasks[id];
+
+  NodePowerTaskViewModel? _powerTaskForNode(String nodeId) => _nodePowerTasks
+      .values
+      .toList()
+      .reversed
+      .where((task) => task.nodeId == nodeId)
+      .firstOrNull;
+
+  bool _nodeIsBusy(String connectionId, String node) =>
+      _nodeActions.containsKey('$connectionId:$node');
+
+  bool _resourceSampleIsStale(PveResource resource) =>
+      _resourceRefreshErrors.contains(resource.connectionId) ||
+      _unavailableNodes.contains('${resource.connectionId}:${resource.node}') ||
+      (_nodes[resource.connectionId]?.any(
+            (node) =>
+                node.name == resource.node &&
+                node.status == PveNodeStatus.offline,
+          ) ??
+          false);
+
+  bool _hasConfirmedGuestStop(PveResource resource) {
+    final task = _powerTaskForNode('${resource.connectionId}:${resource.node}');
+    if (task == null ||
+        task.action != NodePowerAction.shutdown ||
+        !_nodeCommandTasks.contains(task.id) ||
+        _recoveredPowerTasks.contains(task.id) ||
+        task.stage == NodePowerStage.failed ||
+        resource.status != PveResourceStatus.stopped) {
+      return false;
+    }
+    final sampledAt = _resourceUpdatedAt[resource.connectionId];
+    return (sampledAt == null || !sampledAt.isAfter(task.updatedAt)) &&
+        task.guests.any(
+          (guest) =>
+              guest.id == resource.stableId &&
+              guest.status == GuestShutdownStatus.stopped,
+        );
+  }
+
+  bool _hasConfirmedNodeOffline(PveNode node) {
+    final task = _powerTaskForNode(node.stableId);
+    return task != null &&
+        task.isComplete &&
+        task.action == NodePowerAction.shutdown &&
+        !_recoveredPowerTasks.contains(task.id);
+  }
+
   DateTime? lastUpdatedAtFor(String? connectionId) {
     final values = _profiles
         .where((p) => connectionId == null || p.id == connectionId)
@@ -210,6 +282,8 @@ class AppController extends ChangeNotifier {
       final permissions = _permissions[profile.id];
       final connected = _canOperateConnection(profile.id);
       for (final resource in _resources[profile.id] ?? const <PveResource>[]) {
+        final stale = _resourceSampleIsStale(resource);
+        final hostBusy = _nodeIsBusy(profile.id, resource.node);
         result.add(
           ResourceViewModel(
             id: resource.stableId,
@@ -221,25 +295,33 @@ class AppController extends ChangeNotifier {
             kind: resource.type == PveResourceType.qemu
                 ? ResourceKind.qemu
                 : ResourceKind.lxc,
-            status: _resourceStatus(resource.status),
-            cpuUsage: resource.cpuUsage,
-            memoryUsedBytes: resource.memoryBytes,
+            status: stale && !_hasConfirmedGuestStop(resource)
+                ? ResourceStatus.unknown
+                : _resourceStatus(resource.status),
+            cpuUsage: stale ? null : resource.cpuUsage,
+            memoryUsedBytes: stale ? null : resource.memoryBytes,
             memoryTotalBytes: resource.maxMemoryBytes,
             capabilities: ResourceCapabilitiesViewModel(
               canAudit: permissions?.canAuditResource(resource.vmId) ?? true,
               canPower:
                   connected &&
+                  !hostBusy &&
                   !resource.isTemplate &&
                   resource.lock == null &&
                   (permissions?.canPowerResource(resource.vmId) ?? false),
               canConsole:
                   connected &&
+                  !hostBusy &&
                   !resource.isTemplate &&
                   resource.lock == null &&
                   (permissions?.canOpenConsole(resource.vmId) ?? false),
             ),
             activeAction: _resourceActions[resource.stableId],
-            operationMessage: _operationMessages[resource.stableId],
+            operationMessage: stale
+                ? (_hasConfirmedGuestStop(resource)
+                      ? '主机关机前已确认停止；当前节点无法连接。'
+                      : '当前状态待确认，显示上次资源信息。')
+                : _operationMessages[resource.stableId],
           ),
         );
       }
@@ -257,25 +339,34 @@ class AppController extends ChangeNotifier {
     for (final profile in _profiles) {
       final permissions = _permissions[profile.id];
       for (final node in _nodes[profile.id] ?? const <PveNode>[]) {
+        final stale =
+            _nodeRefreshErrors.contains(profile.id) ||
+            _unavailableNodes.contains(node.stableId);
         result.add(
           NodeViewModel(
             id: node.stableId,
             connectionId: node.connectionId,
             connectionName: profile.name,
             name: node.name,
-            status: switch (node.status) {
-              PveNodeStatus.online => NodeStatus.online,
-              PveNodeStatus.offline => NodeStatus.offline,
-              PveNodeStatus.unknown => NodeStatus.unknown,
-            },
-            cpuUsage: node.cpuUsage,
-            memoryUsedBytes: node.memoryBytes,
+            status: _hasConfirmedNodeOffline(node)
+                ? NodeStatus.offline
+                : stale
+                ? NodeStatus.unknown
+                : switch (node.status) {
+                    PveNodeStatus.online => NodeStatus.online,
+                    PveNodeStatus.offline => NodeStatus.offline,
+                    PveNodeStatus.unknown => NodeStatus.unknown,
+                  },
+            cpuUsage: stale || !node.isOnline ? null : node.cpuUsage,
+            memoryUsedBytes: stale || !node.isOnline ? null : node.memoryBytes,
             memoryTotalBytes: node.maxMemoryBytes,
             uptime: Duration(seconds: node.uptimeSeconds),
             capabilities: NodeCapabilitiesViewModel(
               canAudit: permissions?.canAuditNode(node.name) ?? true,
               canPower:
                   _canOperateConnection(profile.id) &&
+                  !stale &&
+                  node.isOnline &&
                   (permissions?.canPowerNode(node.name) ?? false),
             ),
             activeAction: _nodeActions[node.stableId],
@@ -519,6 +610,19 @@ class AppController extends ChangeNotifier {
     _nodeActions.removeWhere((key, _) => key.startsWith(prefix));
     _operationTokens.removeWhere((key, _) => key.startsWith(prefix));
     _operationMessages.removeWhere((key, _) => key.startsWith(prefix));
+    final taskIds = _nodePowerTasks.values
+        .where((task) => task.connectionId == connectionId)
+        .map((task) => task.id)
+        .toSet();
+    _nodePowerTasks.removeWhere((id, _) => taskIds.contains(id));
+    _nodeCommandTasks.removeAll(taskIds);
+    _recoveredPowerTasks.removeAll(taskIds);
+    _unavailableNodes.removeWhere((id) => id.startsWith(prefix));
+    _resourceRefreshErrors.remove(connectionId);
+    _nodeRefreshErrors.remove(connectionId);
+    _resourceSampleTokens.remove(connectionId);
+    _nodeSampleTokens.remove(connectionId);
+    _resourceUpdatedAt.remove(connectionId);
   }
 
   PaneStateViewModel get resourcesPaneState {
@@ -822,7 +926,9 @@ class AppController extends ChangeNotifier {
   ) async {
     if (_resourceActions.containsKey(viewModel.id)) return;
     var resource = _findResource(viewModel.id);
-    if (resource == null || !_canOperateConnection(resource.connectionId)) {
+    if (resource == null ||
+        !_canOperateConnection(resource.connectionId) ||
+        _nodeIsBusy(resource.connectionId, resource.node)) {
       return;
     }
     final profile = profileById(resource.connectionId);
@@ -840,20 +946,27 @@ class AppController extends ChangeNotifier {
       if (session == null || !_isActiveClient(profile, client, generation)) {
         throw const PveAuthenticationException('会话已过期，请重新登录。');
       }
-      final currentResources = await client.fetchResources(session);
+      final currentResources = await _sampleResources(
+        profile,
+        client,
+        generation,
+        session,
+      );
       final permissions = await client.fetchPermissions(session);
       if (!_isActiveClient(profile, client, generation)) return;
       resource = _firstWhereOrNull(
         currentResources,
         (item) => item.stableId == viewModel.id,
       );
-      _resources[profile.id] = currentResources;
       _permissions[profile.id] = permissions;
       if (resource == null || resource.isTemplate || resource.lock != null) {
         throw const PveProtocolException('资源不可用或已锁定，已取消电源操作。');
       }
       if (!permissions.canPowerResource(resource.vmId)) {
         throw const PvePermissionException('当前账号没有资源电源管理权限。');
+      }
+      if (_nodeIsBusy(resource.connectionId, resource.node)) {
+        throw const PveProtocolException('宿主机正在执行电源任务，请等待任务结束。');
       }
       if ((action == ResourcePowerAction.start &&
               resource.status != PveResourceStatus.stopped) ||
@@ -907,31 +1020,140 @@ class AppController extends ChangeNotifier {
     final generation = _clientGenerations[node.connectionId] ?? 0;
     if (profile == null || client == null) return;
     final operationToken = Object();
+    final taskId = _uuid.v4();
     _operationTokens[viewModel.id] = operationToken;
     _nodeActions[viewModel.id] = action;
+    _operationMessages[viewModel.id] = '正在检查节点、来宾状态和权限…';
+    _nodePowerTasks[taskId] = NodePowerTaskViewModel(
+      id: taskId,
+      nodeId: viewModel.id,
+      connectionId: profile.id,
+      connectionName: profile.name,
+      nodeName: node.name,
+      action: action,
+      stage: NodePowerStage.preparing,
+      startedAt: _now(),
+      updatedAt: _now(),
+      message: _operationMessages[viewModel.id],
+    );
+    _pruneNodePowerTasks();
     _notify();
     var submitted = false;
     var observing = false;
+    bool isCurrent() =>
+        _isActiveClient(profile, client, generation) &&
+        identical(_operationTokens[viewModel.id], operationToken);
     try {
       final session = await _freshSession(node.connectionId);
-      if (session == null || !_isActiveClient(profile, client, generation)) {
+      if (!isCurrent()) return;
+      if (session == null) {
         throw const PveAuthenticationException('会话已过期，请重新登录。');
       }
-      final currentNodes = await client.fetchNodes(session);
+      final currentNodes = await _sampleNodes(
+        profile,
+        client,
+        generation,
+        session,
+      );
       final permissions = await client.fetchPermissions(session);
-      if (!_isActiveClient(profile, client, generation)) {
-        return;
-      }
+      if (!isCurrent()) return;
       node = _firstWhereOrNull(currentNodes, (item) => item.name == node!.name);
       if (node == null || !node.isOnline) {
         throw const PveProtocolException('节点当前不在线，已取消电源操作。');
       }
-      _nodes[profile.id] = currentNodes;
       _permissions[profile.id] = permissions;
       if (!permissions.canPowerNode(node.name)) {
         throw const PvePermissionException('当前账号没有节点电源管理权限。');
       }
+      _requireCompleteGuestVisibility(permissions);
+      final resources = await _sampleResources(
+        profile,
+        client,
+        generation,
+        session,
+      );
+      if (!isCurrent()) return;
+      final guests = resources
+          .where(
+            (resource) => resource.node == node!.name && !resource.isTemplate,
+          )
+          .toList();
+      _setPowerTask(taskId, guests: _guestModels(guests));
+      if (guests.any((guest) => _resourceActions.containsKey(guest.stableId))) {
+        throw const PveProtocolException('节点上还有正在执行的资源电源任务，请等待其结束。');
+      }
+      if (guests.any((guest) => guest.status == PveResourceStatus.unknown)) {
+        throw const PveProtocolException('部分来宾状态未知，无法开始宿主机电源任务，请先刷新确认。');
+      }
+      if (guests.any((guest) => guest.status != PveResourceStatus.stopped)) {
+        if (!permissions.allows('VM.PowerMgmt', '/')) {
+          throw const PvePermissionException(
+            '正常关闭节点上的来宾需要根路径 / 的 VM.PowerMgmt 权限；请联系管理员授权后重试。',
+          );
+        }
+        if (guests.any((guest) => guest.lock != null)) {
+          throw const PveProtocolException('部分来宾已锁定，已停止宿主机电源任务，请先处理锁定任务。');
+        }
+        _setPowerTask(
+          taskId,
+          stage: NodePowerStage.stoppingGuests,
+          message: '正在通过 PVE 正常关闭虚拟机和容器…',
+        );
+        submitted = true;
+        final stopTask = await client.stopNodeGuests(session, node);
+        if (!isCurrent()) return;
+        if (!await _waitForGuestShutdown(
+          profile,
+          client,
+          generation,
+          session,
+          node,
+          stopTask,
+          taskId,
+          isCurrent,
+        )) {
+          return;
+        }
+      }
+      // The parent stopall worker can report OK even when a child failed.
+      // Revalidate the inventory and permission immediately before powering off.
+      final finalResources = await _sampleResources(
+        profile,
+        client,
+        generation,
+        session,
+      );
+      final finalNodes = await _sampleNodes(
+        profile,
+        client,
+        generation,
+        session,
+      );
+      final finalPermissions = await client.fetchPermissions(session);
+      if (!isCurrent()) return;
+      _permissions[profile.id] = finalPermissions;
+      final finalNode = finalNodes
+          .where((item) => item.name == node!.name)
+          .firstOrNull;
+      if (finalNode == null || !finalNode.isOnline) {
+        throw const PveProtocolException('节点状态已变化，已停止后续电源操作。');
+      }
+      if (!finalPermissions.canPowerNode(node.name)) {
+        throw const PvePermissionException('节点电源管理权限已变化，已停止后续操作。');
+      }
+      _requireCompleteGuestVisibility(finalPermissions);
+      _updatePowerGuests(taskId, finalResources, node.name);
+      _requireGuestsStopped(taskId, finalResources, node.name);
+      node = finalNode;
+      _setPowerTask(
+        taskId,
+        stage: NodePowerStage.sendingCommand,
+        message: action == NodePowerAction.shutdown
+            ? '来宾已确认停止，正在发送物理机关机命令…'
+            : '来宾已确认停止，正在发送物理机重启命令…',
+      );
       submitted = true;
+      _nodeCommandTasks.add(taskId);
       await client.powerNode(
         session,
         node,
@@ -939,12 +1161,14 @@ class AppController extends ChangeNotifier {
             ? PveNodeAction.shutdown
             : PveNodeAction.reboot,
       );
-      if (!_isActiveClient(profile, client, generation)) return;
-      _operationMessages[viewModel.id] = action == NodePowerAction.shutdown
-          ? '关机命令已发送，等待节点离线。'
-          : '重启命令已发送，等待节点重新上线。';
-      _showNotice(_operationMessages[viewModel.id]!);
-      _notify();
+      if (!isCurrent()) return;
+      _setPowerTask(
+        taskId,
+        stage: NodePowerStage.waitingOffline,
+        message: action == NodePowerAction.shutdown
+            ? '关机命令已发送，等待节点离线。'
+            : '重启命令已发送，等待节点离线后重新上线。',
+      );
       observing = true;
       unawaited(
         _observeNodeTransition(
@@ -955,13 +1179,33 @@ class AppController extends ChangeNotifier {
           session,
           node,
           action,
+          taskId,
         ),
       );
       return;
     } on Object catch (error) {
-      if (!_isActiveClient(profile, client, generation)) return;
-      _operationMessages[viewModel.id] =
-          '${submitted ? '命令结果不确定' : '命令已取消'}：${_friendlyError(error)}';
+      if (!isCurrent()) return;
+      final uncertain =
+          submitted &&
+          (error is PveNetworkException ||
+              error is PveTimeoutException ||
+              (error is PveException && error.operationMayHaveSucceeded));
+      _setPowerTask(
+        taskId,
+        stage: uncertain ? NodePowerStage.unconfirmed : NodePowerStage.failed,
+        message:
+            '${uncertain
+                ? '任务结果待确认，未自动重试'
+                : submitted
+                ? '任务已停止'
+                : '命令已取消'}：${_friendlyError(error)}',
+      );
+      if (error is PveAuthenticationException ||
+          error is PveCertificateException ||
+          error is PveNetworkException ||
+          error is PveTimeoutException) {
+        _recordConnectionError(profile, error);
+      }
       _showNotice(_operationMessages[viewModel.id]!, isError: true);
     } finally {
       if (!observing &&
@@ -975,7 +1219,9 @@ class AppController extends ChangeNotifier {
 
   Future<ConsoleLaunch?> consoleLaunchFor(ResourceViewModel viewModel) async {
     var resource = _findResource(viewModel.id);
-    if (resource == null || !_canOperateConnection(resource.connectionId)) {
+    if (resource == null ||
+        !_canOperateConnection(resource.connectionId) ||
+        _nodeIsBusy(resource.connectionId, resource.node)) {
       return null;
     }
     final profile = profileById(resource.connectionId);
@@ -987,10 +1233,14 @@ class AppController extends ChangeNotifier {
       if (session == null || !_isActiveClient(profile, client, generation)) {
         throw const PveAuthenticationException('会话已过期，请重新登录。');
       }
-      final currentResources = await client.fetchResources(session);
+      final currentResources = await _sampleResources(
+        profile,
+        client,
+        generation,
+        session,
+      );
       final permissions = await client.fetchPermissions(session);
       if (!_isActiveClient(profile, client, generation)) return null;
-      _resources[profile.id] = currentResources;
       _permissions[profile.id] = permissions;
       _notify();
       resource = _firstWhereOrNull(
@@ -1005,6 +1255,9 @@ class AppController extends ChangeNotifier {
       }
       if (!permissions.canOpenConsole(resource.vmId)) {
         throw const PvePermissionException('当前账号没有控制台权限。');
+      }
+      if (_nodeIsBusy(resource.connectionId, resource.node)) {
+        throw const PveProtocolException('宿主机正在执行电源任务，请等待任务结束。');
       }
       return ConsoleLaunch(
         title: resource.displayName,
@@ -1243,6 +1496,28 @@ class AppController extends ChangeNotifier {
     PveApiClient client, {
     required String? pin,
   }) {
+    // A same-account re-login still replaces the generation. Preserve its old
+    // task as a terminal result instead of leaving an abandoned busy task.
+    final prefix = '${profile.id}:';
+    final activeTasks = _nodePowerTasks.values
+        .where((task) => task.connectionId == profile.id && task.isActive)
+        .toList();
+    for (final task in activeTasks) {
+      final submitted = task.stage != NodePowerStage.preparing;
+      _setPowerTask(
+        task.id,
+        stage: submitted ? NodePowerStage.unconfirmed : NodePowerStage.failed,
+        message: submitted
+            ? '连接会话已更新，旧任务可能仍在 PVE 执行，结果待确认；未重复发送命令。'
+            : '连接会话已更新，旧任务已取消。',
+      );
+      _recoveredPowerTasks.add(task.id);
+    }
+    _operationTokens.removeWhere((id, _) => id.startsWith(prefix));
+    _resourceActions.removeWhere((id, _) => id.startsWith(prefix));
+    _nodeActions.removeWhere((id, _) => id.startsWith(prefix));
+    _resourceSampleTokens.remove(profile.id);
+    _nodeSampleTokens.remove(profile.id);
     _clearConnectionMonitoring(profile.id);
     _clients.remove(profile.id)?.close();
     _clientGenerations[profile.id] = (_clientGenerations[profile.id] ?? 0) + 1;
@@ -1304,16 +1579,39 @@ class AppController extends ChangeNotifier {
         if (!_isActiveClient(profile, client, generation)) return;
         _sessions[profile.id] = session;
       }
-      final values = await Future.wait<Object>(<Future<Object>>[
-        client.fetchResources(session),
-        client.fetchNodes(session),
-        client.fetchPermissions(session),
+      final errors = <Object>[];
+      Future<void> readPart(Future<void> Function() read) async {
+        try {
+          await read();
+        } on Object catch (error) {
+          errors.add(error);
+        }
+      }
+
+      final activeSession = session;
+      await Future.wait<void>([
+        readPart(() async {
+          await _sampleResources(profile, client, generation, activeSession);
+        }),
+        readPart(() async {
+          await _sampleNodes(profile, client, generation, activeSession);
+        }),
+        readPart(() async {
+          final permissions = await client.fetchPermissions(activeSession);
+          if (_isActiveClient(profile, client, generation)) {
+            _permissions[profile.id] = permissions;
+          }
+        }),
       ]);
       if (!_isActiveClient(profile, client, generation)) return;
-      _resources[profile.id] = values[0] as List<PveResource>;
-      _nodes[profile.id] = values[1] as List<PveNode>;
-      _permissions[profile.id] = values[2] as PvePermissions;
-      _lastUpdatedAt[profile.id] = _now();
+      if (errors.isNotEmpty) {
+        final error =
+            errors.whereType<PveAuthenticationException>().firstOrNull ??
+            errors.whereType<PveCertificateException>().firstOrNull ??
+            errors.first;
+        _recordConnectionError(profile, error);
+        return;
+      }
       _connectionStatuses[profile.id] = ConnectionStatus.connected;
       _connectionDetails[profile.id] = '已连接';
       _certificateErrors.remove(profile.id);
@@ -1329,6 +1627,99 @@ class AppController extends ChangeNotifier {
       _connectionDetails[profile.id] = _friendlyError(error);
     } on Object catch (error) {
       if (!_isActiveClient(profile, client, generation)) return;
+      _recordConnectionError(profile, error);
+    }
+  }
+
+  Future<List<PveResource>> _sampleResources(
+    ConnectionProfile profile,
+    PveApiClient client,
+    int generation,
+    PveSession session,
+  ) async {
+    final token = Object();
+    _resourceSampleTokens[profile.id] = token;
+    try {
+      final resources = await client.fetchResources(session);
+      if (_isActiveClient(profile, client, generation) &&
+          identical(_resourceSampleTokens[profile.id], token)) {
+        _resources[profile.id] = resources;
+        _resourceRefreshErrors.remove(profile.id);
+        _resourceUpdatedAt[profile.id] = _now();
+        _lastUpdatedAt[profile.id] = _now();
+      }
+      return resources;
+    } on Object {
+      if (_isActiveClient(profile, client, generation) &&
+          identical(_resourceSampleTokens[profile.id], token)) {
+        _resourceRefreshErrors.add(profile.id);
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<PveNode>> _sampleNodes(
+    ConnectionProfile profile,
+    PveApiClient client,
+    int generation,
+    PveSession session,
+  ) async {
+    final token = Object();
+    _nodeSampleTokens[profile.id] = token;
+    try {
+      final nodes = await client.fetchNodes(session);
+      if (_isActiveClient(profile, client, generation) &&
+          identical(_nodeSampleTokens[profile.id], token)) {
+        _nodes[profile.id] = nodes;
+        _nodeRefreshErrors.remove(profile.id);
+        for (final node in nodes) {
+          _unavailableNodes.remove(node.stableId);
+          final task = _powerTaskForNode(node.stableId);
+          if (node.isOnline && task != null && !task.isActive) {
+            _recoveredPowerTasks.add(task.id);
+          }
+        }
+      }
+      return nodes;
+    } on Object {
+      if (_isActiveClient(profile, client, generation) &&
+          identical(_nodeSampleTokens[profile.id], token)) {
+        _nodeRefreshErrors.add(profile.id);
+      }
+      rethrow;
+    }
+  }
+
+  NodePowerTaskViewModel? _expectedConnectionPowerTask(String connectionId) =>
+      nodePowerTasks.where((task) {
+        if (task.connectionId != connectionId ||
+            !_nodeCommandTasks.contains(task.id) ||
+            _recoveredPowerTasks.contains(task.id) ||
+            task.stage == NodePowerStage.failed ||
+            (task.isComplete && task.action == NodePowerAction.reboot)) {
+          return false;
+        }
+        final refreshedAt = _resourceUpdatedAt[connectionId];
+        return !task.isComplete ||
+            refreshedAt == null ||
+            !refreshedAt.isAfter(task.updatedAt);
+      }).firstOrNull;
+
+  void _recordConnectionError(ConnectionProfile profile, Object error) {
+    if (error is PveAuthenticationException) _sessions.remove(profile.id);
+    if (error is PveCertificateException) {
+      _certificateErrors[profile.id] = error;
+    }
+    final task = _expectedConnectionPowerTask(profile.id);
+    if (task != null &&
+        (error is PveNetworkException || error is PveTimeoutException)) {
+      _connectionStatuses[profile.id] = task.isActive
+          ? ConnectionStatus.checking
+          : ConnectionStatus.unknown;
+      _connectionDetails[profile.id] =
+          '${task.nodeName} ${task.action == NodePowerAction.shutdown ? '关机' : '重启'}任务：${task.message ?? '连接已断开，结果待确认。'}';
+      _unavailableNodes.add(task.nodeId);
+    } else {
       _connectionStatuses[profile.id] = _statusForError(error);
       _connectionDetails[profile.id] = _friendlyError(error);
     }
@@ -1377,6 +1768,289 @@ class AppController extends ChangeNotifier {
         activeProfile.userId == expectedProfile.userId;
   }
 
+  void _requireCompleteGuestVisibility(PvePermissions permissions) {
+    if (!permissions.propagates('VM.Audit', '/')) {
+      throw const PvePermissionException(
+        '无法确认完整来宾清单：需要根路径 / 向下传播的 VM.Audit 权限；请联系管理员授权后重试。',
+      );
+    }
+  }
+
+  List<NodePowerGuestViewModel> _guestModels(List<PveResource> resources) =>
+      resources
+          .map(
+            (resource) => NodePowerGuestViewModel(
+              id: resource.stableId,
+              name: resource.displayName,
+              guestId: resource.vmId.toString(),
+              kind: resource.type == PveResourceType.qemu
+                  ? ResourceKind.qemu
+                  : ResourceKind.lxc,
+              status: resource.status == PveResourceStatus.stopped
+                  ? GuestShutdownStatus.stopped
+                  : GuestShutdownStatus.waiting,
+            ),
+          )
+          .toList();
+
+  void _pruneNodePowerTasks() {
+    final completedIds = _nodePowerTasks.values
+        .where((task) => !task.isActive)
+        .map((task) => task.id)
+        .toList();
+    while (_nodePowerTasks.length > 10 && completedIds.isNotEmpty) {
+      final id = completedIds.removeAt(0);
+      _nodePowerTasks.remove(id);
+      _nodeCommandTasks.remove(id);
+      _recoveredPowerTasks.remove(id);
+    }
+  }
+
+  void _setPowerTask(
+    String taskId, {
+    NodePowerStage? stage,
+    String? message,
+    List<NodePowerGuestViewModel>? guests,
+    List<String>? logs,
+  }) {
+    final task = _nodePowerTasks[taskId];
+    if (task == null || _disposed) return;
+    final next = task.copyWith(
+      stage: stage,
+      message: message,
+      guests: guests,
+      logs: logs,
+      updatedAt: _now(),
+    );
+    _nodePowerTasks[taskId] = next;
+    if (next.message != null) _operationMessages[next.nodeId] = next.message!;
+    _notify();
+  }
+
+  void _updatePowerGuests(
+    String taskId,
+    List<PveResource> resources,
+    String nodeName, {
+    Set<String> startedGuestIds = const {},
+  }) {
+    final task = _nodePowerTasks[taskId];
+    if (task == null) return;
+    final guests = <NodePowerGuestViewModel>[];
+    final knownIds = task.guests.map((guest) => guest.id).toSet();
+    for (final guest in task.guests) {
+      final resource = resources
+          .where((item) => item.stableId == guest.id)
+          .firstOrNull;
+      if (resource == null ||
+          resource.node != nodeName ||
+          resource.isTemplate) {
+        guests.add(
+          guest.copyWith(
+            status: GuestShutdownStatus.unknown,
+            detail: '资源已迁移或不可见，不能确认已关闭。',
+          ),
+        );
+      } else if (resource.status == PveResourceStatus.stopped) {
+        guests.add(
+          guest.copyWith(
+            status: GuestShutdownStatus.stopped,
+            detail: 'PVE 已确认停止',
+          ),
+        );
+      } else if (resource.status == PveResourceStatus.unknown) {
+        guests.add(
+          guest.copyWith(
+            status: GuestShutdownStatus.unknown,
+            detail: 'PVE 未返回确定状态',
+          ),
+        );
+      } else {
+        guests.add(
+          guest.copyWith(
+            status:
+                startedGuestIds.contains(guest.guestId) ||
+                    guest.status == GuestShutdownStatus.shuttingDown
+                ? GuestShutdownStatus.shuttingDown
+                : GuestShutdownStatus.waiting,
+            detail: '等待 PVE 确认停止',
+          ),
+        );
+      }
+    }
+    guests.addAll(
+      _guestModels(
+        resources
+            .where(
+              (resource) =>
+                  resource.node == nodeName &&
+                  !resource.isTemplate &&
+                  !knownIds.contains(resource.stableId),
+            )
+            .toList(),
+      ),
+    );
+    _setPowerTask(taskId, guests: guests);
+  }
+
+  bool _allGuestsStopped(
+    String taskId,
+    List<PveResource> resources,
+    String nodeName,
+  ) {
+    final guests = _nodePowerTasks[taskId]?.guests;
+    if (guests == null) return false;
+    return guests.every(
+          (guest) => resources.any(
+            (resource) =>
+                resource.stableId == guest.id &&
+                resource.node == nodeName &&
+                !resource.isTemplate &&
+                resource.status == PveResourceStatus.stopped,
+          ),
+        ) &&
+        resources
+            .where(
+              (resource) => resource.node == nodeName && !resource.isTemplate,
+            )
+            .every((resource) => resource.status == PveResourceStatus.stopped);
+  }
+
+  void _requireGuestsStopped(
+    String taskId,
+    List<PveResource> resources,
+    String nodeName,
+  ) {
+    if (_allGuestsStopped(taskId, resources, nodeName)) return;
+    final task = _nodePowerTasks[taskId];
+    final pending =
+        task?.guests
+            .where((guest) => guest.status != GuestShutdownStatus.stopped)
+            .toList() ??
+        [];
+    _setPowerTask(
+      taskId,
+      guests: task?.guests
+          .map(
+            (guest) => guest.status == GuestShutdownStatus.stopped
+                ? guest
+                : guest.copyWith(
+                    status: guest.status == GuestShutdownStatus.unknown
+                        ? GuestShutdownStatus.unknown
+                        : GuestShutdownStatus.failed,
+                    detail: '未确认正常关闭，已停止物理机后续操作',
+                  ),
+          )
+          .toList(),
+    );
+    final names = pending
+        .take(5)
+        .map((guest) => '${guest.name} (${guest.guestId})')
+        .join('、');
+    throw PveProtocolException(
+      '${names.isEmpty ? '部分来宾' : names}仍未确认正常关闭，已停止物理机关机或重启。',
+    );
+  }
+
+  Future<bool> _waitForGuestShutdown(
+    ConnectionProfile profile,
+    PveApiClient client,
+    int generation,
+    PveSession session,
+    PveNode node,
+    PveTask stopTask,
+    String taskId,
+    bool Function() isCurrent,
+  ) async {
+    final deadline = _now().add(guestShutdownTimeout);
+    DateTime? taskCompletedAt;
+    var current = stopTask;
+    var logStart = 0;
+    var logReadWarningShown = false;
+    final startedGuestIds = <String>{};
+    while (!_now().isAfter(deadline)) {
+      current = await client.getTaskStatus(session, current);
+      if (!isCurrent()) return false;
+      try {
+        final lines = await client.getTaskLog(
+          session,
+          stopTask,
+          start: logStart,
+        );
+        if (!isCurrent()) return false;
+        logStart += lines.length;
+        final logs = [
+          ..._nodePowerTasks[taskId]!.logs,
+          ...lines.map(
+            (line) => line.length > 500 ? '${line.substring(0, 500)}…' : line,
+          ),
+        ];
+        if (logs.length > 100) logs.removeRange(0, logs.length - 100);
+        final stopping = RegExp(
+          r'(?:stopping|shutting down|shutdown)\s+(?:VM|CT|container)\s+(\d+)\b',
+          caseSensitive: false,
+        );
+        for (final line in lines) {
+          for (final match in stopping.allMatches(line)) {
+            startedGuestIds.add(match.group(1)!);
+          }
+        }
+        _setPowerTask(taskId, logs: logs);
+      } on PveAuthenticationException {
+        rethrow;
+      } on PveCertificateException {
+        rethrow;
+      } on Object {
+        if (!isCurrent()) return false;
+        if (!logReadWarningShown) {
+          logReadWarningShown = true;
+          _setPowerTask(
+            taskId,
+            logs: [..._nodePowerTasks[taskId]!.logs, '任务日志暂不可用，继续依据资源状态确认进度。'],
+          );
+        }
+      }
+      if (!isCurrent()) return false;
+      final resources = await _sampleResources(
+        profile,
+        client,
+        generation,
+        session,
+      );
+      if (!isCurrent()) return false;
+      _updatePowerGuests(
+        taskId,
+        resources,
+        node.name,
+        startedGuestIds: startedGuestIds,
+      );
+      final task = _nodePowerTasks[taskId]!;
+      _setPowerTask(
+        taskId,
+        message:
+            '正在正常关闭来宾，已确认停止 ${task.stoppedGuestCount}/${task.guests.length} 台。',
+      );
+      if (current.isComplete) {
+        if (!current.succeeded) {
+          throw PveProtocolException(
+            'PVE 来宾关机任务失败：${current.exitStatus ?? '未知结果'}；已停止物理机后续操作。',
+          );
+        }
+        taskCompletedAt ??= _now();
+        if (_allGuestsStopped(taskId, resources, node.name)) return true;
+        if (_now().difference(taskCompletedAt) >=
+            guestStatusConfirmationTimeout) {
+          _requireGuestsStopped(taskId, resources, node.name);
+        }
+      }
+      await _operationDelay(const Duration(seconds: 2));
+      if (!isCurrent()) return false;
+    }
+    throw const PveTimeoutException(
+      '等待来宾正常关机超时，PVE 任务可能仍在执行；已停止物理机后续操作，请查看任务日志。',
+      operationMayHaveSucceeded: true,
+    );
+  }
+
   Future<void> _observeNodeTransition(
     ConnectionProfile profile,
     PveApiClient client,
@@ -1385,7 +2059,13 @@ class AppController extends ChangeNotifier {
     PveSession session,
     PveNode node,
     NodePowerAction action,
+    String taskId,
   ) async {
+    bool isCurrent() =>
+        _isActiveClient(profile, client, generation) &&
+        identical(_operationTokens[node.stableId], operationToken);
+    var observedUnavailable = false;
+    var observedExplicitOffline = false;
     try {
       await client.waitForNodePowerTransition(
         session,
@@ -1393,18 +2073,75 @@ class AppController extends ChangeNotifier {
         action == NodePowerAction.shutdown
             ? PveNodeAction.shutdown
             : PveNodeAction.reboot,
+        // Observation starts only after powerNode has acknowledged the command.
+        allowShutdownDisconnectCompletion: action == NodePowerAction.shutdown,
+        onObservation: (nodes) {
+          if (!isCurrent()) {
+            throw StateError('Node power observation superseded.');
+          }
+          if (nodes == null) {
+            observedUnavailable = true;
+            _unavailableNodes.add(node.stableId);
+            _resourceRefreshErrors.add(profile.id);
+            _nodeRefreshErrors.add(profile.id);
+            _connectionStatuses[profile.id] = ConnectionStatus.checking;
+            _setPowerTask(
+              taskId,
+              stage: action == NodePowerAction.reboot
+                  ? NodePowerStage.waitingOnline
+                  : NodePowerStage.waitingOffline,
+              message: action == NodePowerAction.reboot
+                  ? '节点连接已断开，正在等待物理机重新上线；尚未确认重启完成。'
+                  : '关机命令已接受，正在连续探测节点；持续无法连接后自动完成。',
+            );
+            _connectionDetails[profile.id] = _nodePowerTasks[taskId]!.message!;
+            return;
+          }
+          _nodes[profile.id] = nodes;
+          _nodeRefreshErrors.remove(profile.id);
+          final match = nodes
+              .where((item) => item.name == node.name)
+              .firstOrNull;
+          if (match != null) _unavailableNodes.remove(node.stableId);
+          if (match?.status == PveNodeStatus.offline) {
+            observedUnavailable = true;
+            observedExplicitOffline = true;
+          }
+          if (action == NodePowerAction.reboot && observedUnavailable) {
+            _setPowerTask(
+              taskId,
+              stage: NodePowerStage.waitingOnline,
+              message: observedExplicitOffline
+                  ? '已观察到节点离线，正在确认物理机重新上线。'
+                  : '节点连接已恢复，正在核实物理机是否完成重启。',
+            );
+          }
+          _notify();
+        },
       );
-      if (!_isActiveClient(profile, client, generation)) return;
-      _operationMessages[node.stableId] = action == NodePowerAction.shutdown
-          ? '节点已离线。'
-          : '节点已重新上线。';
+      if (!isCurrent()) return;
+      _setPowerTask(
+        taskId,
+        stage: NodePowerStage.completed,
+        message: action == NodePowerAction.shutdown
+            ? observedExplicitOffline
+                  ? '节点已离线，关机任务已完成。'
+                  : '关机命令已接受，持续探测无法连接，已按关机完成收尾。'
+            : '节点已重新上线。',
+      );
     } on Object catch (error) {
-      if (!_isActiveClient(profile, client, generation)) return;
-      _operationMessages[node.stableId] = '无法自动确认节点状态：${_friendlyError(error)}';
+      if (!isCurrent()) return;
+      _setPowerTask(
+        taskId,
+        stage: NodePowerStage.unconfirmed,
+        message: '宿主机电源任务结果待确认：${_friendlyError(error)}',
+      );
+      _recordConnectionError(profile, error);
     } finally {
       if (identical(_operationTokens[node.stableId], operationToken)) {
         _operationTokens.remove(node.stableId);
         _nodeActions.remove(node.stableId);
+        _notify();
         if (_isActiveClient(profile, client, generation)) {
           await _refreshConnection(profile);
         }
@@ -1504,7 +2241,10 @@ class AppController extends ChangeNotifier {
       ) =>
         '证书指纹已改变。已固定：$expectedFingerprint；收到：$actualFingerprint',
       PveAuthenticationException() => '认证失败，请检查账号、密码、认证域和系统时间。',
-      PvePermissionException() => '当前 PVE 账号没有执行此操作的权限。',
+      PvePermissionException(:final message) =>
+        RegExp(r'[\u4e00-\u9fff]').hasMatch(message)
+            ? message
+            : '当前 PVE 账号没有执行此操作的权限。',
       PveTimeoutException(:final operationMayHaveSucceeded) =>
         operationMayHaveSucceeded ? '请求超时，操作可能已到达 PVE，已禁止自动重试。' : '连接 PVE 超时。',
       PveNetworkException(:final operationMayHaveSucceeded) =>

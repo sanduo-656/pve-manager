@@ -255,6 +255,55 @@ class PveApiClient {
     );
   }
 
+  Future<List<String>> getTaskLog(
+    PveSession session,
+    PveTask task, {
+    int start = 0,
+    int limit = 100,
+  }) async {
+    _requireSessionConnection(session);
+    if (task.connectionId != profile.id) {
+      throw const PveProtocolException(
+        'The task belongs to a different connection.',
+      );
+    }
+    if (start < 0) throw RangeError.range(start, 0, null, 'start');
+    if (limit < 1 || limit > 500) {
+      throw RangeError.range(limit, 1, 500, 'limit');
+    }
+    const endpoint = '/nodes/{node}/tasks/{upid}/log';
+    final data = await _getSegments(
+      <String>['nodes', task.node, 'tasks', task.upid, 'log'],
+      session: session,
+      queryParameters: <String, String>{
+        'start': start.toString(),
+        'limit': limit.toString(),
+      },
+    );
+    final rows = _objectList(data, endpoint: endpoint);
+    if (rows.length > limit) {
+      throw const PveProtocolException(
+        'The task log exceeded the requested line limit.',
+      );
+    }
+    final lines = <int, String>{};
+    for (final row in rows) {
+      final number = row['n'];
+      final text = row['t'];
+      if (number is! int ||
+          number < 1 ||
+          text is! String ||
+          lines.containsKey(number)) {
+        throw const PveProtocolException(
+          'The task log returned an invalid or duplicate line.',
+        );
+      }
+      lines[number] = text;
+    }
+    final numbers = lines.keys.toList()..sort();
+    return List<String>.unmodifiable(numbers.map((number) => lines[number]!));
+  }
+
   Future<PveTask> waitForTask(
     PveSession session,
     PveTask task, {
@@ -301,18 +350,66 @@ class PveApiClient {
     );
   }
 
+  Future<PveTask> stopNodeGuests(PveSession session, PveNode node) async {
+    _requireSessionConnection(session);
+    if (node.connectionId != profile.id) {
+      throw const PveProtocolException(
+        'The node belongs to a different connection.',
+      );
+    }
+    final data = await _postSegments(
+      <String>['nodes', node.name, 'stopall'],
+      session: session,
+      // The API otherwise forces a hard stop after the timeout.
+      form: const <String, String>{'force-stop': '0', 'timeout': '180'},
+      operationMayHaveSucceeded: true,
+    );
+    if (data is! String || !data.startsWith('UPID:') || data.trim() != data) {
+      throw const PveApiException(
+        'The guest shutdown operation did not return a task identifier.',
+        operationMayHaveSucceeded: true,
+      );
+    }
+    return PveTask.pending(
+      connectionId: profile.id,
+      node: node.name,
+      upid: data,
+    );
+  }
+
+  /// Opt in to sustained-disconnect completion only after PVE accepts shutdown.
   Future<void> waitForNodePowerTransition(
     PveSession session,
     PveNode node,
     PveNodeAction action, {
     Duration timeout = const Duration(minutes: 5),
+    bool allowShutdownDisconnectCompletion = false,
+    void Function(List<PveNode>? nodes)? onObservation,
   }) async {
     final deadline = _now().add(timeout);
     var observedExplicitOffline = false;
+    var consecutiveDisconnects = 0;
+    DateTime? disconnectedSince;
+
+    bool hasSustainedShutdownDisconnect() {
+      if (!allowShutdownDisconnectCompletion ||
+          action != PveNodeAction.shutdown) {
+        return false;
+      }
+      final observedAt = _now();
+      disconnectedSince ??= observedAt;
+      consecutiveDisconnects += 1;
+      return consecutiveDisconnects >= 3 &&
+          observedAt.difference(disconnectedSince!) >=
+              const Duration(seconds: 10);
+    }
 
     while (!_now().isAfter(deadline)) {
       try {
         final nodes = await fetchNodes(session);
+        consecutiveDisconnects = 0;
+        disconnectedSince = null;
+        onObservation?.call(nodes);
         final match = nodes.where((item) => item.name == node.name).firstOrNull;
         if (match?.status == PveNodeStatus.offline) {
           observedExplicitOffline = true;
@@ -327,10 +424,14 @@ class PveApiClient {
             return;
           }
         }
-      } on PveNetworkException {
-        // Transport loss alone cannot prove that the target node powered off.
+      } on PveNetworkException catch (error) {
+        // A TLS failure must not be mistaken for the node powering down.
+        if (error.cause is HandshakeException) rethrow;
+        onObservation?.call(null);
+        if (hasSustainedShutdownDisconnect()) return;
       } on PveTimeoutException {
-        // A transient timeout must not turn the command into a false success.
+        onObservation?.call(null);
+        if (hasSustainedShutdownDisconnect()) return;
       }
       await _delay(taskPollInterval);
     }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -6,6 +8,8 @@ import 'package:go_router/go_router.dart';
 
 import '../core/platform/device_layout.dart';
 import '../features/console/console.dart';
+import '../presentation/nodes/node_power_task.dart';
+import '../presentation/nodes/node_power_task_panel.dart';
 import '../presentation/presentation.dart';
 import 'app_controller.dart';
 import 'app_info.dart';
@@ -117,6 +121,8 @@ class _HomePageState extends ConsumerState<HomePage>
     with WidgetsBindingObserver {
   int _shownNotice = -1;
   bool _openedInitialConnectionForm = false;
+  String? _shownNodePowerTaskId;
+  bool _nodePowerSheetOpen = false;
 
   @override
   void initState() {
@@ -142,6 +148,7 @@ class _HomePageState extends ConsumerState<HomePage>
     final controller = ref.watch(appControllerProvider);
     _scheduleNotice(controller);
     _scheduleFirstConnection(controller);
+    _scheduleNodePowerTask(controller);
 
     final hasSelectedDetail = switch (controller.section) {
       AppSection.resources => controller.selectedResource != null,
@@ -209,13 +216,74 @@ class _HomePageState extends ConsumerState<HomePage>
                 child: const Icon(Icons.add),
               )
             : null,
-        body: switch (controller.section) {
-          AppSection.resources => _ResourcesPage(controller: controller),
-          AppSection.nodes => _NodesPage(controller: controller),
-          AppSection.connections => _ConnectionsPage(controller: controller),
-        },
+        body: Column(
+          children: [
+            Expanded(
+              child: switch (controller.section) {
+                AppSection.resources => _ResourcesPage(controller: controller),
+                AppSection.nodes => _NodesPage(controller: controller),
+                AppSection.connections => _ConnectionsPage(
+                  controller: controller,
+                ),
+              },
+            ),
+            if (controller.nodePowerTasks.isNotEmpty) ...[
+              const Divider(height: 1),
+              NodePowerTaskBar(
+                tasks: controller.nodePowerTasks,
+                onOpen: (id) => _openNodePowerTask(controller, id),
+              ),
+            ],
+          ],
+        ),
       ),
     );
+  }
+
+  void _scheduleNodePowerTask(AppController controller) {
+    final taskId = controller.latestNodePowerTaskId;
+    if (taskId == null ||
+        taskId == _shownNodePowerTaskId ||
+        _nodePowerSheetOpen) {
+      return;
+    }
+    _shownNodePowerTaskId = taskId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _openNodePowerTask(controller, taskId, automatic: true);
+    });
+  }
+
+  Future<void> _openNodePowerTask(
+    AppController controller,
+    String taskId, {
+    bool automatic = false,
+  }) async {
+    final initialTask = controller.nodePowerTaskById(taskId);
+    if (_nodePowerSheetOpen || initialTask == null) return;
+    _nodePowerSheetOpen = true;
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        constraints: const BoxConstraints(maxWidth: 720),
+        builder: (sheetContext) => SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * .88,
+          child: _LiveNodePowerTaskSheet(
+            controller: controller,
+            initialTask: initialTask,
+            autoCollapseWhenCompleted:
+                automatic &&
+                initialTask.isActive &&
+                initialTask.action == NodePowerAction.shutdown,
+          ),
+        ),
+      );
+    } finally {
+      _nodePowerSheetOpen = false;
+      if (mounted) setState(() {});
+    }
   }
 
   void _scheduleNotice(AppController controller) {
@@ -249,6 +317,80 @@ class _HomePageState extends ConsumerState<HomePage>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.push('/connection/new');
     });
+  }
+}
+
+class _LiveNodePowerTaskSheet extends StatefulWidget {
+  const _LiveNodePowerTaskSheet({
+    required this.controller,
+    required this.initialTask,
+    required this.autoCollapseWhenCompleted,
+  });
+
+  final AppController controller;
+  final NodePowerTaskViewModel initialTask;
+  final bool autoCollapseWhenCompleted;
+
+  @override
+  State<_LiveNodePowerTaskSheet> createState() =>
+      _LiveNodePowerTaskSheetState();
+}
+
+class _LiveNodePowerTaskSheetState extends State<_LiveNodePowerTaskSheet> {
+  NodePowerTaskViewModel? _task;
+  Timer? _completionTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _task = widget.initialTask;
+    widget.controller.addListener(_onTaskChanged);
+    _onTaskChanged();
+  }
+
+  void _onTaskChanged() {
+    final previous = _task;
+    _task = widget.controller.nodePowerTaskById(widget.initialTask.id);
+    if (widget.autoCollapseWhenCompleted &&
+        previous?.isActive == true &&
+        _task?.action == NodePowerAction.shutdown &&
+        _task?.isComplete == true) {
+      _completionTimer ??= Timer(const Duration(seconds: 1), () {
+        if (!mounted) return;
+        final current = widget.controller.nodePowerTaskById(
+          widget.initialTask.id,
+        );
+        // This sheet owns the timer. Never pop a newer sheet or another route
+        // that was opened during the brief completion feedback.
+        if (current?.action == NodePowerAction.shutdown &&
+            current?.isComplete == true &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.of(context).pop();
+        }
+      });
+    } else if (_task?.isComplete != true) {
+      _completionTimer?.cancel();
+      _completionTimer = null;
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _completionTimer?.cancel();
+    widget.controller.removeListener(_onTaskChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final task = _task;
+    return task == null
+        ? const Center(child: Text('此任务已移除。'))
+        : NodePowerTaskPanel(
+            task: task,
+            onCollapse: () => Navigator.pop(context),
+          );
   }
 }
 
