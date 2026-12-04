@@ -51,6 +51,7 @@ class InventoryConnectionLine extends StatelessWidget {
   final DateTime? lastUpdatedAt;
   String get _updatedLabel {
     if (lastUpdatedAt == null) return '尚未更新';
+    if (!online) return '上次数据 · 待确认';
     final minutes = DateTime.now().difference(lastUpdatedAt!).inMinutes;
     if (minutes < 1) return '刚刚更新';
     if (minutes < 60) return '$minutes 分钟前更新';
