@@ -1124,9 +1124,20 @@ class AppController extends ChangeNotifier {
       return;
     }
     if (resetClient) _clients[profile.id]?.resetConnections();
-    _connectionStatuses[profile.id] = ConnectionStatus.reconnecting;
-    _connectionDetails[profile.id] = '正在重连 ${profile.name}…';
-    _notify();
+    if (!_sessions.containsKey(profile.id) && !profile.rememberPassword) {
+      _connectionStatuses[profile.id] = ConnectionStatus.authenticationRequired;
+      _connectionDetails[profile.id] = '需要登录';
+      _notify();
+      return;
+    }
+    final alreadyConnected =
+        _connectionStatuses[profile.id] == ConnectionStatus.connected &&
+        _sessions.containsKey(profile.id);
+    if (resetClient || !alreadyConnected) {
+      _connectionStatuses[profile.id] = ConnectionStatus.reconnecting;
+      _connectionDetails[profile.id] = '正在重连 ${profile.name}…';
+      _notify();
+    }
     try {
       if (!_sessions.containsKey(profile.id)) {
         await _autoLogin(profile);
@@ -1146,12 +1157,13 @@ class AppController extends ChangeNotifier {
   Future<T> _withNetworkRetry<T>(
     Future<T> Function() action, {
     PveApiClient? client,
+    bool resetOnRetry = true,
   }) async {
     Object? lastError;
     for (var attempt = 0; attempt < 3; attempt++) {
       if (attempt > 0) {
         await _operationDelay(Duration(seconds: 1 << (attempt - 1)));
-        client?.resetConnections();
+        if (resetOnRetry) client?.resetConnections();
       }
       try {
         return await action();
@@ -1827,7 +1839,15 @@ class AppController extends ChangeNotifier {
     final generation = _clientGenerations[profile.id] ?? 0;
     if (session == null || client == null) return;
     try {
-      if (session.shouldRenew(_now())) {
+      if (allowRelogin &&
+          session.isExpired(_now()) &&
+          profile.rememberPassword) {
+        if (await _loginStoredPassword(profile, client, generation)) {
+          await _refreshConnection(profile, allowRelogin: false);
+        }
+        return;
+      }
+      if (allowRelogin && session.shouldRenew(_now())) {
         final previousSession = session;
         session = await _withNetworkRetry(
           () => client.renewSession(previousSession),
@@ -1839,10 +1859,14 @@ class AppController extends ChangeNotifier {
       final errors = <Object>[];
       Future<void> readPart(Future<void> Function() read) async {
         try {
-          await _withNetworkRetry(() async {
-            await read();
-            return true;
-          }, client: client);
+          await _withNetworkRetry(
+            () async {
+              await read();
+              return true;
+            },
+            client: client,
+            resetOnRetry: false,
+          );
         } on Object catch (error) {
           errors.add(error);
         }
@@ -1924,9 +1948,11 @@ class AppController extends ChangeNotifier {
     int generation,
   ) async {
     final password = await _store.readPassword(profile.id);
-    if (password == null ||
-        password.isEmpty ||
-        !_isActiveClient(profile, client, generation)) {
+    if (!_isActiveClient(profile, client, generation)) return false;
+    if (password == null || password.isEmpty) {
+      _sessions.remove(profile.id);
+      _connectionStatuses[profile.id] = ConnectionStatus.authenticationRequired;
+      _connectionDetails[profile.id] = '未找到已保存的密码';
       return false;
     }
     try {
@@ -1947,9 +1973,18 @@ class AppController extends ChangeNotifier {
       _connectionStatuses[profile.id] = ConnectionStatus.certificateRequired;
       _connectionDetails[profile.id] = _friendlyError(error);
       return false;
+    } on PveNetworkException catch (error) {
+      _recordConnectionError(profile, error);
+      return false;
+    } on PveTimeoutException catch (error) {
+      _recordConnectionError(profile, error);
+      return false;
     } on Object catch (error) {
-      _sessions.remove(profile.id);
-      _connectionStatuses[profile.id] = ConnectionStatus.authenticationRequired;
+      final status = _statusForError(error);
+      if (status == ConnectionStatus.authenticationRequired) {
+        _sessions.remove(profile.id);
+      }
+      _connectionStatuses[profile.id] = status;
       _connectionDetails[profile.id] = _friendlyError(error);
       return false;
     }

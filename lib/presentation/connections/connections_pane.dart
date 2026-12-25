@@ -304,26 +304,14 @@ class _AboutCard extends StatelessWidget {
     radius: 14,
     child: Row(
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [PveTheme.heroStart, PveTheme.primaryBlue],
-            ),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          alignment: Alignment.center,
-          child: const Text(
-            'PV',
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(9),
+          child: Image.asset(
+            'assets/branding/pve-manager-icon-mark.png',
+            width: 34,
+            height: 34,
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
           ),
         ),
         const SizedBox(width: 11),

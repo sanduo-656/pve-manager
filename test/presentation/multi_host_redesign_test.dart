@@ -86,7 +86,7 @@ void main() {
               HostViewModel(
                 id: 'h2',
                 alias: '公司研发',
-                endpoint: 'https://10.10.6.11:8006',
+                endpoint: 'https://192.0.2.11:8006',
                 status: ConnectionStatus.connected,
                 isStale: false,
                 lastSuccess: HostSnapshot(
@@ -169,7 +169,7 @@ void main() {
             ConnectionViewModel(
               id: 'h2',
               name: '公司测试机',
-              host: '10.10.6.20',
+              host: '192.0.2.20',
               port: 8006,
               username: 'root',
               realm: 'pam',

@@ -99,8 +99,7 @@ void main() {
       final refresh = c.refreshAll();
       await ready.future.timeout(const Duration(seconds: 3));
       final blocked = c.hostViewModels.singleWhere((h) => h.id == id);
-      expect(blocked.status, ConnectionStatus.reconnecting);
-      expect(blocked.live, isNull);
+      expect(blocked.status, ConnectionStatus.connected);
       expect(blocked.lastSuccess, same(prior));
       gate.complete();
       await refresh;
@@ -138,12 +137,12 @@ void main() {
     },
   );
 
-  test('expired ticket rejected on renewal falls back to one login', () async {
+  test('expired ticket skips doomed renewal and falls back to one login', () async {
     harness.clockOffset = const Duration(hours: 3);
     harness.rejectRenewal = true;
     final before = harness.loginRequests.length;
     await harness.controller.refreshAll();
-    expect(harness.loginRequests.length, before + 2);
+    expect(harness.loginRequests.length, before + 1);
     expect(harness.controller.hostViewModels.single.live, isNotNull);
   });
 
