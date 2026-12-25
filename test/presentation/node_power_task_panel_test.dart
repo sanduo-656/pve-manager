@@ -61,7 +61,7 @@ void main() {
       _app(NodePowerTaskPanel(task: _task(), onCollapse: () {})),
     );
 
-    expect(find.text('宿主机关机任务'), findsOneWidget);
+    expect(find.textContaining('关机任务'), findsOneWidget);
     expect(find.text('虚拟机一'), findsOneWidget);
     expect(find.text('VM 100 · 已停止'), findsOneWidget);
     expect(find.text('CT 200 · 正在关闭'), findsOneWidget);
@@ -100,7 +100,7 @@ void main() {
       await tester.pumpWidget(
         _app(NodePowerTaskPanel(task: task, onCollapse: () {})),
       );
-      expect(find.text('宿主机重启任务'), findsOneWidget);
+      expect(find.textContaining('重启任务'), findsOneWidget);
       expect(find.text('正在等待物理机重新上线'), findsOneWidget);
       expect(find.text('提交物理机重启命令'), findsOneWidget);
       expect(find.text('重启物理机，等待离线'), findsNothing);
@@ -218,7 +218,7 @@ void main() {
     await tester.tap(find.byTooltip('其他宿主机任务'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text('pve-b · 已确认节点重新上线'));
+    await tester.tap(find.textContaining('测试集群 · pve-b'));
     await tester.pump();
     expect(opened, 'task-b');
     expect(tester.takeException(), isNull);

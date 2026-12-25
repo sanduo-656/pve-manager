@@ -111,6 +111,8 @@ class AppController extends ChangeNotifier {
   final Map<String, PveApiClient> _clients = <String, PveApiClient>{};
   final Map<String, int> _clientGenerations = <String, int>{};
   final Map<String, PveSession> _sessions = <String, PveSession>{};
+  final Map<String, Future<void>> _connectionRuns = <String, Future<void>>{};
+  final Map<String, int> _connectionGenerations = <String, int>{};
   final Map<String, List<PveResource>> _resources =
       <String, List<PveResource>>{};
   final Map<String, List<PveNode>> _nodes = <String, List<PveNode>>{};
@@ -137,6 +139,7 @@ class AppController extends ChangeNotifier {
   bool _initializing = true;
   bool _refreshing = false;
   bool _foreground = true;
+  DateTime? _backgroundSince;
   bool _disposed = false;
   Timer? _refreshTimer;
   _PendingConnection? _pendingConnection;
@@ -225,7 +228,7 @@ class AppController extends ChangeNotifier {
         .whereType<DateTime>()
         .toList();
     if (values.isEmpty) return null;
-    return values.reduce((a, b) => a.isBefore(b) ? a : b);
+    return values.reduce((a, b) => a.isAfter(b) ? a : b);
   }
 
   bool connectionIsOnline(String? connectionId) {
@@ -233,15 +236,18 @@ class AppController extends ChangeNotifier {
         .where((p) => connectionId == null || p.id == connectionId)
         .toList();
     return profiles.isNotEmpty &&
-        profiles.every(
+        profiles.any(
           (p) => _connectionStatuses[p.id] == ConnectionStatus.connected,
         );
   }
 
   List<ConnectionOptionViewModel> get connectionOptions => _profiles
       .map(
-        (profile) =>
-            ConnectionOptionViewModel(id: profile.id, name: profile.name),
+        (profile) => ConnectionOptionViewModel(
+          id: profile.id,
+          name: profile.name,
+          status: _connectionStatuses[profile.id] ?? ConnectionStatus.unknown,
+        ),
       )
       .toList(growable: false);
 
@@ -636,6 +642,23 @@ class AppController extends ChangeNotifier {
         actionLabel: '添加连接',
       );
     }
+    if (_profiles.any(
+      (p) =>
+          _connectionStatuses[p.id] == ConnectionStatus.reconnecting ||
+          _connectionStatuses[p.id] == ConnectionStatus.checking,
+    )) {
+      return const PaneStateViewModel.loading(message: '正在重连主机…');
+    }
+    if (_sessions.isEmpty &&
+        _profiles.any(
+          (p) =>
+              _connectionStatuses[p.id] == ConnectionStatus.networkUnavailable,
+        )) {
+      return const PaneStateViewModel.error(
+        title: '连接主机失败',
+        message: '请检查网络后重试。',
+      );
+    }
     if (_sessions.isEmpty) {
       return const PaneStateViewModel.authenticationRequired(
         message: '请在“连接”中登录至少一台 PVE。',
@@ -656,7 +679,8 @@ class AppController extends ChangeNotifier {
           final status = _connectionStatuses[profile.id];
           return status != null &&
               status != ConnectionStatus.connected &&
-              status != ConnectionStatus.checking;
+              status != ConnectionStatus.checking &&
+              status != ConnectionStatus.reconnecting;
         })
         .map((profile) {
           return ScopedErrorViewModel(
@@ -678,9 +702,11 @@ class AppController extends ChangeNotifier {
         await _prepareClient(profile);
         if (_disposed) return;
       }
-      await Future.wait(_profiles.map(_autoLogin));
-      if (_disposed) return;
-      await refreshAll(showSpinner: false);
+      _initializing = false;
+      _notify();
+      await Future.wait(
+        _profiles.map((profile) => _runConnection(profile, resetClient: false)),
+      );
     } on Object catch (error) {
       _showNotice(_friendlyError(error), isError: true);
     } finally {
@@ -702,12 +728,35 @@ class AppController extends ChangeNotifier {
 
   void setResourceFilter(ResourceFilterViewModel value) {
     _resourceFilter = value;
+    _nodeFilter = _nodeFilter.copyWith(
+      connectionId: value.connectionId,
+      clearConnection: value.connectionId == null,
+    );
+    _clearSelectionOutsideFilter(value.connectionId);
     _notify();
   }
 
   void setNodeFilter(NodeFilterViewModel value) {
     _nodeFilter = value;
+    _resourceFilter = _resourceFilter.copyWith(
+      connectionId: value.connectionId,
+      clearConnection: value.connectionId == null,
+    );
+    _clearSelectionOutsideFilter(value.connectionId);
     _notify();
+  }
+
+  void _clearSelectionOutsideFilter(String? connectionId) {
+    if (connectionId == null) {
+      return;
+    }
+    if (selectedResource?.connectionId != connectionId) {
+      _selectedResourceId = null;
+    }
+    if (selectedNode?.connectionId != connectionId) {
+      _selectedNodeId = null;
+      _stopMonitoringRequests();
+    }
   }
 
   void selectResource(ResourceViewModel? value) {
@@ -727,8 +776,14 @@ class AppController extends ChangeNotifier {
     _foreground = value;
     if (value) {
       _scheduleRefresh();
-      unawaited(refreshAll());
+      final since = _backgroundSince;
+      _backgroundSince = null;
+      if (since != null &&
+          _now().difference(since) >= const Duration(seconds: 4)) {
+        unawaited(refreshAll(resetClients: true));
+      }
     } else {
+      _backgroundSince = _now();
       _refreshTimer?.cancel();
       _stopMonitoringRequests();
       _notify();
@@ -748,13 +803,37 @@ class AppController extends ChangeNotifier {
       final existing = connectionId == null ? null : profileById(connectionId);
       final profile = ConnectionProfile(
         id: connectionId ?? _uuid.v4(),
-        name: value.name.trim(),
+        name: _normalizedAlias(value.name, value.host),
         host: value.host,
         port: value.port,
         username: value.username.trim(),
         realm: value.realm.trim(),
         rememberPassword: value.rememberPassword,
       );
+      final duplicate = _profiles.any(
+        (item) =>
+            item.id != profile.id &&
+            item.name.trim().toLowerCase() == profile.name.toLowerCase(),
+      );
+      if (duplicate) return const ConnectionFlowFailed('已存在同名主机，请使用不同名称区分。');
+      if (existing != null &&
+          existing.host == profile.host &&
+          existing.port == profile.port &&
+          existing.userId == profile.userId &&
+          existing.rememberPassword == profile.rememberPassword &&
+          existing.name != profile.name &&
+          value.password.isEmpty) {
+        final saved = await _persistConnection(
+          profile,
+          isCurrent: () => _isCurrentAttempt(generation),
+        );
+        if (!saved || !_isCurrentAttempt(generation)) {
+          return _cancelledConnection;
+        }
+        _replaceProfile(profile);
+        _notify();
+        return const ConnectionFlowSucceeded(saved: true);
+      }
       final identityUnchanged =
           existing != null &&
           existing.authority == profile.authority &&
@@ -817,6 +896,12 @@ class AppController extends ChangeNotifier {
     } on Object catch (error) {
       return ConnectionFlowFailed(_friendlyError(error));
     }
+  }
+
+  String _normalizedAlias(String value, String host) {
+    final clean = value.replaceAll(RegExp(r'[\x00-\x1F\x7F]'), '').trim();
+    final name = clean.isEmpty ? host.trim() : clean;
+    return name.length <= 32 ? name : name.substring(0, 32);
   }
 
   Future<ConnectionFlowResult> approvePendingCertificate() async {
@@ -905,19 +990,114 @@ class AppController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> refreshAll({bool showSpinner = true}) async {
-    if (_disposed || _refreshing || _profiles.isEmpty) return;
+  Future<String?> renameConnection(String connectionId, String value) async {
+    final existing = profileById(connectionId);
+    if (existing == null) return '连接不存在。';
+    final name = _normalizedAlias(value, existing.host);
+    if (_profiles.any(
+      (p) => p.id != connectionId && p.name.toLowerCase() == name.toLowerCase(),
+    )) {
+      return '已存在同名主机，请使用不同名称区分。';
+    }
+    final updated = existing.copyWith(name: name);
+    await _store.saveProfile(updated);
+    _replaceProfile(updated);
+    _notify();
+    return null;
+  }
+
+  Future<void> refreshAll({
+    bool showSpinner = true,
+    bool resetClients = false,
+  }) async {
+    if (_disposed || _profiles.isEmpty) return;
     _refreshing = true;
     if (showSpinner) _notify();
     await Future.wait(
-      _profiles
-          .where((profile) => _sessions.containsKey(profile.id))
-          .map(_refreshConnection),
+      _profiles.map(
+        (profile) => _runConnection(
+          profile,
+          resetClient: resetClients && _sessions.containsKey(profile.id),
+        ),
+      ),
     );
     _refreshing = false;
     _ensureSelections();
     _notify();
     await refreshNodeMonitoring(forceHistory: showSpinner);
+  }
+
+  Future<void> reconnectConnection(String connectionId) async {
+    final profile = profileById(connectionId);
+    if (profile != null) await _runConnection(profile, resetClient: true);
+  }
+
+  Future<void> _runConnection(
+    ConnectionProfile profile, {
+    required bool resetClient,
+  }) {
+    final running = _connectionRuns[profile.id];
+    if (running != null) return running;
+    final generation = (_connectionGenerations[profile.id] ?? 0) + 1;
+    _connectionGenerations[profile.id] = generation;
+    final future = _connectOrRefresh(profile, generation, resetClient);
+    _connectionRuns[profile.id] = future;
+    return future.whenComplete(() {
+      if (_connectionGenerations[profile.id] == generation) {
+        _connectionRuns.remove(profile.id);
+      }
+    });
+  }
+
+  Future<void> _connectOrRefresh(
+    ConnectionProfile profile,
+    int generation,
+    bool resetClient,
+  ) async {
+    if (_disposed) return;
+    if (_connectionStatuses[profile.id] ==
+        ConnectionStatus.certificateRequired) {
+      return;
+    }
+    if (resetClient) _clients[profile.id]?.resetConnections();
+    _connectionStatuses[profile.id] = ConnectionStatus.reconnecting;
+    _connectionDetails[profile.id] = '正在重连 ${profile.name}…';
+    _notify();
+    try {
+      if (!_sessions.containsKey(profile.id)) {
+        await _autoLogin(profile);
+        if (_connectionGenerations[profile.id] != generation ||
+            !_sessions.containsKey(profile.id)) {
+          return;
+        }
+      }
+      await _refreshConnection(profile);
+    } finally {
+      if (!_disposed && _connectionGenerations[profile.id] == generation) {
+        _notify();
+      }
+    }
+  }
+
+  Future<T> _withNetworkRetry<T>(
+    Future<T> Function() action, {
+    PveApiClient? client,
+  }) async {
+    Object? lastError;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) {
+        await _operationDelay(Duration(seconds: 1 << (attempt - 1)));
+        client?.resetConnections();
+      }
+      try {
+        return await action();
+      } on PveNetworkException catch (error) {
+        lastError = error;
+      } on PveTimeoutException catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError!;
   }
 
   Future<void> runResourceAction(
@@ -1527,14 +1707,17 @@ class AppController extends ChangeNotifier {
 
   Future<void> _autoLogin(ConnectionProfile profile) async {
     if (_disposed) return;
-    _connectionStatuses[profile.id] = ConnectionStatus.authenticationRequired;
     if (!profile.rememberPassword) {
+      _connectionStatuses[profile.id] = ConnectionStatus.authenticationRequired;
       _connectionDetails[profile.id] = '需要登录';
       return;
     }
+    _connectionStatuses[profile.id] = ConnectionStatus.reconnecting;
+    _connectionDetails[profile.id] = '正在重连 ${profile.name}…';
     final password = await _store.readPassword(profile.id);
     if (_disposed) return;
     if (password == null || password.isEmpty) {
+      _connectionStatuses[profile.id] = ConnectionStatus.authenticationRequired;
       _connectionDetails[profile.id] = '未找到已保存的密码';
       return;
     }
@@ -1543,7 +1726,10 @@ class AppController extends ChangeNotifier {
     final generation = _clientGenerations[profile.id] ?? 0;
     if (client == null) return;
     try {
-      final session = await client.login(password: password);
+      final session = await _withNetworkRetry(
+        () => client.login(password: password),
+        client: client,
+      );
       if (!_isActiveClient(profile, client, generation)) return;
       _sessions[profile.id] = session;
       _connectionStatuses[profile.id] = ConnectionStatus.connected;
@@ -1564,7 +1750,10 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<void> _refreshConnection(ConnectionProfile profile) async {
+  Future<void> _refreshConnection(
+    ConnectionProfile profile, {
+    bool allowRelogin = true,
+  }) async {
     if (_connectionStatuses[profile.id] ==
         ConnectionStatus.certificateRequired) {
       return;
@@ -1575,14 +1764,21 @@ class AppController extends ChangeNotifier {
     if (session == null || client == null) return;
     try {
       if (session.shouldRenew(_now())) {
-        session = await client.renewSession(session);
+        final previousSession = session;
+        session = await _withNetworkRetry(
+          () => client.renewSession(previousSession),
+          client: client,
+        );
         if (!_isActiveClient(profile, client, generation)) return;
         _sessions[profile.id] = session;
       }
       final errors = <Object>[];
       Future<void> readPart(Future<void> Function() read) async {
         try {
-          await read();
+          await _withNetworkRetry(() async {
+            await read();
+            return true;
+          }, client: client);
         } on Object catch (error) {
           errors.add(error);
         }
@@ -1609,6 +1805,13 @@ class AppController extends ChangeNotifier {
             errors.whereType<PveAuthenticationException>().firstOrNull ??
             errors.whereType<PveCertificateException>().firstOrNull ??
             errors.first;
+        if (allowRelogin &&
+            error is PveAuthenticationException &&
+            profile.rememberPassword &&
+            await _loginStoredPassword(profile, client, generation)) {
+          await _refreshConnection(profile, allowRelogin: false);
+          return;
+        }
         _recordConnectionError(profile, error);
         return;
       }
@@ -1617,9 +1820,16 @@ class AppController extends ChangeNotifier {
       _certificateErrors.remove(profile.id);
     } on PveAuthenticationException catch (error) {
       if (!_isActiveClient(profile, client, generation)) return;
-      _sessions.remove(profile.id);
-      _connectionStatuses[profile.id] = ConnectionStatus.authenticationRequired;
-      _connectionDetails[profile.id] = _friendlyError(error);
+      if (allowRelogin &&
+          profile.rememberPassword &&
+          await _loginStoredPassword(profile, client, generation)) {
+        await _refreshConnection(profile, allowRelogin: false);
+      } else {
+        _sessions.remove(profile.id);
+        _connectionStatuses[profile.id] =
+            ConnectionStatus.authenticationRequired;
+        _connectionDetails[profile.id] = _friendlyError(error);
+      }
     } on PveCertificateException catch (error) {
       if (!_isActiveClient(profile, client, generation)) return;
       _certificateErrors[profile.id] = error;
@@ -1628,6 +1838,43 @@ class AppController extends ChangeNotifier {
     } on Object catch (error) {
       if (!_isActiveClient(profile, client, generation)) return;
       _recordConnectionError(profile, error);
+    }
+  }
+
+  Future<bool> _loginStoredPassword(
+    ConnectionProfile profile,
+    PveApiClient client,
+    int generation,
+  ) async {
+    final password = await _store.readPassword(profile.id);
+    if (password == null ||
+        password.isEmpty ||
+        !_isActiveClient(profile, client, generation)) {
+      return false;
+    }
+    try {
+      final session = await _withNetworkRetry(
+        () => client.login(password: password),
+        client: client,
+      );
+      if (!_isActiveClient(profile, client, generation)) return false;
+      _sessions[profile.id] = session;
+      return true;
+    } on PveTotpRequiredException {
+      _sessions.remove(profile.id);
+      _connectionStatuses[profile.id] = ConnectionStatus.authenticationRequired;
+      _connectionDetails[profile.id] = '需要人工完成 TOTP 验证';
+      return false;
+    } on PveCertificateException catch (error) {
+      _certificateErrors[profile.id] = error;
+      _connectionStatuses[profile.id] = ConnectionStatus.certificateRequired;
+      _connectionDetails[profile.id] = _friendlyError(error);
+      return false;
+    } on Object catch (error) {
+      _sessions.remove(profile.id);
+      _connectionStatuses[profile.id] = ConnectionStatus.authenticationRequired;
+      _connectionDetails[profile.id] = _friendlyError(error);
+      return false;
     }
   }
 
@@ -1734,10 +1981,25 @@ class AppController extends ChangeNotifier {
     if (!session.shouldRenew(_now())) return session;
     final previousSession = session;
     try {
-      session = await client.renewSession(session);
+      session = await _withNetworkRetry(
+        () => client.renewSession(previousSession),
+        client: client,
+      );
       if (!_isActiveClient(profile, client, generation)) return null;
       _sessions[connectionId] = session;
       return session;
+    } on PveAuthenticationException catch (error) {
+      if (!_isActiveClient(profile, client, generation)) return null;
+      if (profile.rememberPassword &&
+          await _loginStoredPassword(profile, client, generation)) {
+        return _sessions[connectionId];
+      }
+      _sessions.remove(connectionId);
+      _connectionStatuses[connectionId] =
+          ConnectionStatus.authenticationRequired;
+      _connectionDetails[connectionId] = _friendlyError(error);
+      _notify();
+      return null;
     } on Object catch (error) {
       if (!_isActiveClient(profile, client, generation)) return null;
       if ((error is! PveNetworkException && error is! PveTimeoutException) ||
@@ -2178,6 +2440,13 @@ class AppController extends ChangeNotifier {
       _profiles.add(profile);
     } else {
       _profiles[index] = profile;
+    }
+    for (final entry in _nodePowerTasks.entries.toList()) {
+      if (entry.value.connectionId == profile.id) {
+        _nodePowerTasks[entry.key] = entry.value.copyWith(
+          connectionName: profile.name,
+        );
+      }
     }
   }
 

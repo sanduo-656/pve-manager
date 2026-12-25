@@ -23,6 +23,31 @@ void main() {
 
   tearDown(() => harness.controller.dispose());
 
+  test(
+    'offline metadata rename preserves saved password and session without network login',
+    () async {
+      final loginCount = harness.loginRequests.length;
+      harness.networkUnavailable = true;
+      expect(
+        await harness.controller.renameConnection(
+          harness.profile.id,
+          '  家里 PVE  ',
+        ),
+        isNull,
+      );
+      expect(harness.controller.profiles.single.name, '家里 PVE');
+      expect(harness.loginRequests, hasLength(loginCount));
+      expect(
+        await harness.store.readPassword(harness.profile.id),
+        'offline-fixture-password',
+      );
+      expect(
+        harness.controller.connectionViewModels.single.status,
+        ConnectionStatus.connected,
+      );
+    },
+  );
+
   test('power action uses the current node after a guest migrates', () async {
     final resource = harness.controller.resourceViewModels.single;
     harness.nodeName = 'pve-b';

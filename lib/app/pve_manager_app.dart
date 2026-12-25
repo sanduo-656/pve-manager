@@ -138,9 +138,12 @@ class _HomePageState extends ConsumerState<HomePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    ref
-        .read(appControllerProvider)
-        .setForeground(state == AppLifecycleState.resumed);
+    if (state == AppLifecycleState.resumed) {
+      ref.read(appControllerProvider).setForeground(true);
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      ref.read(appControllerProvider).setForeground(false);
+    }
   }
 
   @override
@@ -412,6 +415,7 @@ class _ResourcesPage extends StatelessWidget {
         connectionOnline: controller.connectionIsOnline(
           controller.resourceFilter.connectionId,
         ),
+        onReconnectConnection: controller.reconnectConnection,
         resources: resources,
         connections: controller.connectionOptions,
         filter: controller.resourceFilter,
@@ -419,7 +423,13 @@ class _ResourcesPage extends StatelessWidget {
         onResourceSelected: controller.selectResource,
         selectedResourceId: controller.selectedResourceId,
         state: controller.resourcesPaneState,
-        partialErrors: controller.partialErrors,
+        partialErrors: controller.partialErrors
+            .where(
+              (e) =>
+                  controller.resourceFilter.connectionId == null ||
+                  e.connectionId == controller.resourceFilter.connectionId,
+            )
+            .toList(),
         onStateAction: () => _openConnections(context, controller),
         onRetryPartialErrors: controller.refreshAll,
         onRefresh: controller.refreshAll,
@@ -463,6 +473,7 @@ class _NodesPage extends StatelessWidget {
         connectionOnline: controller.connectionIsOnline(
           controller.nodeFilter.connectionId,
         ),
+        onReconnectConnection: controller.reconnectConnection,
         nodes: controller.nodeViewModels,
         connections: controller.connectionOptions,
         filter: controller.nodeFilter,
@@ -470,7 +481,13 @@ class _NodesPage extends StatelessWidget {
         onNodeSelected: controller.selectNode,
         selectedNodeId: controller.selectedNodeId,
         state: controller.nodesPaneState,
-        partialErrors: controller.partialErrors,
+        partialErrors: controller.partialErrors
+            .where(
+              (e) =>
+                  controller.nodeFilter.connectionId == null ||
+                  e.connectionId == controller.nodeFilter.connectionId,
+            )
+            .toList(),
         onStateAction: () => _openConnections(context, controller),
         onRetryPartialErrors: controller.refreshAll,
         onRefresh: controller.refreshAll,
@@ -508,7 +525,42 @@ class _ConnectionsPage extends StatelessWidget {
       onStateAction: () => context.push('/connection/new'),
       onRetryPartialErrors: controller.refreshAll,
       onEdit: (connection) => context.push('/connection/${connection.id}'),
-      onRelogin: (connection) => context.push('/connection/${connection.id}'),
+      onRelogin: (connection) => controller.reconnectConnection(connection.id),
+      onRename: (connection) async {
+        final nameController = TextEditingController(text: connection.name);
+        final name = await showDialog<String>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('重命名主机'),
+            content: TextField(
+              controller: nameController,
+              autofocus: true,
+              maxLength: 32,
+              decoration: const InputDecoration(labelText: '主机名称（别名）'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () =>
+                    Navigator.pop(dialogContext, nameController.text),
+                child: const Text('保存'),
+              ),
+            ],
+          ),
+        );
+        nameController.dispose();
+        if (name != null) {
+          final error = await controller.renameConnection(connection.id, name);
+          if (error != null && context.mounted) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(error)));
+          }
+        }
+      },
       onTest: (connection) async {
         final profile = controller.profileById(connection.id);
         if (profile != null) {

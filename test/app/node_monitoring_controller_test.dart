@@ -296,7 +296,10 @@ void main() {
 
           await harness.controller.refreshNodeMonitoring(forceHistory: true);
 
-          expect(harness.renewalRequests, hasLength(renewalCount + 1));
+          expect(
+            harness.renewalRequests,
+            hasLength(renewalCount + (renewalFailure.$1 == 'network' ? 3 : 1)),
+          );
           expect(
             harness.controller.connectionViewModels.single.status,
             renewalFailure.$3,

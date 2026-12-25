@@ -25,6 +25,7 @@ class ResourceListPane extends StatefulWidget {
     this.onRefresh,
     this.lastUpdatedAt,
     this.connectionOnline,
+    this.onReconnectConnection,
   });
 
   final List<ResourceViewModel> resources;
@@ -40,6 +41,7 @@ class ResourceListPane extends StatefulWidget {
   final UiAction? onRefresh;
   final DateTime? lastUpdatedAt;
   final bool? connectionOnline;
+  final Future<void> Function(String connectionId)? onReconnectConnection;
 
   @override
   State<ResourceListPane> createState() => _ResourceListPaneState();
@@ -145,10 +147,16 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                     ),
                     online: online,
                     lastUpdatedAt: widget.lastUpdatedAt,
+                    statuses: {
+                      for (final c in widget.connections) c.id: c.status.name,
+                    },
+                    allLabel: '全部(${widget.connections.length})',
                   ),
                   const SizedBox(height: 22),
                   InventoryOverview(
-                    title: '全部资源',
+                    title: widget.filter.connectionId == null
+                        ? '全部主机（${widget.connections.length} 台）'
+                        : '${widget.connections.where((c) => c.id == widget.filter.connectionId).map((c) => c.name).firstOrNull ?? '主机'} · 资源',
                     total: scoped.length,
                     counts: {
                       '运行中': scoped.where((r) => r.isRunning).length,
@@ -287,50 +295,72 @@ class _ResourceListPaneState extends State<ResourceListPane> {
               hasScrollBody: false,
               child: PaneStateView(
                 state: widget.state.showsContent
-                    ? PaneStateViewModel.empty(
-                        title: widget.resources.isEmpty ? '暂无资源' : '没有匹配项',
-                        message: widget.resources.isEmpty
-                            ? '连接 PVE 后，QEMU 虚拟机与 LXC 容器会显示在这里。'
-                            : '请调整搜索内容或筛选条件。',
-                      )
+                    ? _emptyState(scoped)
                     : widget.state,
-                onAction: widget.onStateAction,
+                onAction:
+                    widget.state.showsContent &&
+                        widget.filter.connectionId != null
+                    ? () => widget.onReconnectConnection?.call(
+                        widget.filter.connectionId!,
+                      )
+                    : widget.onStateAction,
               ),
             )
           else ...[
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 22),
-                child: InventorySurface(
-                  padding: EdgeInsets.zero,
-                  radius: 16,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Column(
-                      children: [
-                        for (
-                          var index = 0;
-                          index < visible.length;
-                          index++
-                        ) ...[
-                          if (index > 0)
-                            const Divider(
-                              height: 1,
-                              thickness: 1,
-                              color: Color(0xFFEFF1F6),
+                child:
+                    widget.filter.connectionId == null &&
+                        widget.connections.length > 1
+                    ? Column(
+                        children: [
+                          for (final host in widget.connections)
+                            _ResourceHostGroup(
+                              host: host,
+                              resources: visible
+                                  .where((r) => r.connectionId == host.id)
+                                  .toList(),
+                              selectedId: widget.selectedResourceId,
+                              onSelect: widget.onResourceSelected,
+                              onRetry: widget.onReconnectConnection == null
+                                  ? null
+                                  : () =>
+                                        widget.onReconnectConnection!(host.id),
                             ),
-                          _ResourceRow(
-                            resource: visible[index],
-                            selected:
-                                visible[index].id == widget.selectedResourceId,
-                            onTap: () =>
-                                widget.onResourceSelected(visible[index]),
-                          ),
                         ],
-                      ],
-                    ),
-                  ),
-                ),
+                      )
+                    : InventorySurface(
+                        padding: EdgeInsets.zero,
+                        radius: 16,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Column(
+                            children: [
+                              for (
+                                var index = 0;
+                                index < visible.length;
+                                index++
+                              ) ...[
+                                if (index > 0)
+                                  const Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: Color(0xFFEFF1F6),
+                                  ),
+                                _ResourceRow(
+                                  resource: visible[index],
+                                  selected:
+                                      visible[index].id ==
+                                      widget.selectedResourceId,
+                                  onTap: () =>
+                                      widget.onResourceSelected(visible[index]),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
               ),
             ),
             SliverToBoxAdapter(
@@ -348,6 +378,102 @@ class _ResourceListPaneState extends State<ResourceListPane> {
       ),
     );
   }
+
+  PaneStateViewModel _emptyState(List<ResourceViewModel> scoped) {
+    if (widget.filter.connectionId != null) {
+      final selected = widget.connections
+          .where((c) => c.id == widget.filter.connectionId)
+          .firstOrNull;
+      if (selected != null &&
+          selected.status == ConnectionStatus.networkUnavailable) {
+        return const PaneStateViewModel.error(
+          title: '主机离线',
+          message: '此主机暂时无法连接，可单独重试。',
+        );
+      }
+      if (selected != null &&
+          selected.status == ConnectionStatus.reconnecting) {
+        return const PaneStateViewModel.loading(message: '正在重连此主机…');
+      }
+      if (selected != null &&
+          selected.status == ConnectionStatus.authenticationRequired) {
+        return const PaneStateViewModel.authenticationRequired(
+          message: '此主机需要登录后才能加载资源。',
+        );
+      }
+    }
+    return PaneStateViewModel.empty(
+      title: widget.resources.isEmpty ? '暂无资源' : '没有匹配项',
+      message: widget.resources.isEmpty
+          ? '连接 PVE 后，QEMU 虚拟机与 LXC 容器会显示在这里。'
+          : '请调整搜索内容或筛选条件。',
+    );
+  }
+}
+
+class _ResourceHostGroup extends StatelessWidget {
+  const _ResourceHostGroup({
+    required this.host,
+    required this.resources,
+    required this.selectedId,
+    required this.onSelect,
+    this.onRetry,
+  });
+  final ConnectionOptionViewModel host;
+  final List<ResourceViewModel> resources;
+  final String? selectedId;
+  final ValueChanged<ResourceViewModel> onSelect;
+  final VoidCallback? onRetry;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: InventorySurface(
+      padding: EdgeInsets.zero,
+      radius: 16,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 13, 10, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${host.name} · ${resources.length} 台资源',
+                    style: inventoryText(13, weight: FontWeight.w600),
+                  ),
+                ),
+                ConnectionStatusBadge(host.status),
+                if (onRetry != null)
+                  IconButton(
+                    tooltip: '重试 ${host.name}',
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh, size: 20),
+                  ),
+              ],
+            ),
+          ),
+          for (var i = 0; i < resources.length; i++) ...[
+            if (i > 0) const Divider(height: 1, color: Color(0xFFEFF1F6)),
+            _ResourceRow(
+              resource: resources[i],
+              selected: resources[i].id == selectedId,
+              onTap: () => onSelect(resources[i]),
+            ),
+          ],
+          if (resources.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(
+                host.status == ConnectionStatus.networkUnavailable
+                    ? '主机离线，暂无缓存资源'
+                    : '暂无匹配资源',
+                style: inventoryText(12, color: inventoryMuted),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _ResourceRow extends StatelessWidget {
@@ -394,7 +520,7 @@ class _ResourceRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${resource.guestId} · ${resource.nodeName} · ${resource.kind == ResourceKind.qemu ? '虚拟机' : '容器'}',
+                        '${resource.connectionName} · ${resource.guestId} · ${resource.nodeName} · ${resource.kind == ResourceKind.qemu ? '虚拟机' : '容器'}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: inventoryText(11),

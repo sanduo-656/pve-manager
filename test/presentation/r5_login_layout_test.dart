@@ -97,7 +97,7 @@ void main() {
     );
     expect(tester.getRect(advancedChevron).right, 362);
     expect(_key('connection-advanced-fields'), findsNothing);
-    expect(_key('connection-name-field'), findsNothing);
+    expect(_key('connection-name-field'), findsOneWidget);
     expect(_key('connection-port-field'), findsNothing);
     expect(_key('test-connection-button'), findsNothing);
 
@@ -128,7 +128,7 @@ void main() {
     expect(tester.getRect(loginButton).left, 28);
     expect(tester.getRect(loginButton).width, 334);
     expect(tester.getRect(loginButton).height, 50);
-    expect(find.text('登录'), findsOneWidget);
+    expect(find.text('登录并保存'), findsOneWidget);
     expect(
       find.text('使用 HTTPS 连接；首次登录需验证服务器证书。').hitTestable(),
       findsOneWidget,
@@ -235,6 +235,8 @@ void main() {
         await tester.ensureVisible(_key('connection-name-field'));
         await tester.pumpAndSettle();
         await tester.enterText(_key('connection-name-field'), '键盘示例');
+        await tester.ensureVisible(_key('test-connection-button'));
+        await tester.pumpAndSettle();
         await _tap(tester, _key('test-connection-button'));
         expect(tested!.name, '键盘示例');
         await _tap(tester, _key('save-connection-button'));

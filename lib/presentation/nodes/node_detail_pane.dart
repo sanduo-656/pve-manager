@@ -333,8 +333,11 @@ Future<void> showNodeNameConfirmation(
   final confirmed = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (context) =>
-        NodeNameConfirmationDialog(nodeName: node.name, action: action),
+    builder: (context) => NodeNameConfirmationDialog(
+      nodeName: node.name,
+      connectionName: node.connectionName,
+      action: action,
+    ),
   );
   if (confirmed == true) await onConfirmed();
 }
@@ -343,10 +346,12 @@ class NodeNameConfirmationDialog extends StatefulWidget {
   const NodeNameConfirmationDialog({
     super.key,
     required this.nodeName,
+    this.connectionName = '',
     required this.action,
   });
 
   final String nodeName;
+  final String connectionName;
   final NodePowerAction action;
 
   @override
@@ -391,7 +396,7 @@ class _NodeNameConfirmationDialogState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '将先正常关闭节点 ${widget.nodeName} 上的虚拟机和容器，全部确认停止后再${isShutdown ? '关闭' : '重启'}物理机。'
+              '所属主机：${widget.connectionName.isEmpty ? '未知主机' : widget.connectionName} · 节点：${widget.nodeName}。将先正常关闭节点上的虚拟机和容器，全部确认停止后再${isShutdown ? '关闭' : '重启'}物理机。'
               '任一来宾关闭失败将中止操作，不会自动强制停止。',
             ),
             const SizedBox(height: 16),

@@ -43,7 +43,7 @@ class PveApiClient {
   final Future<void> Function(Duration) _delay;
   final bool _ownsClient;
 
-  late final http.Client _client;
+  late http.Client _client;
   String? _lastRejectedFingerprint;
 
   Future<PveSession> login({required String password}) async {
@@ -479,6 +479,13 @@ class PveApiClient {
     if (_ownsClient) {
       _client.close();
     }
+  }
+
+  /// Drops pooled sockets after the app resumes from a suspended network.
+  void resetConnections() {
+    if (!_ownsClient) return;
+    _client.close();
+    _client = _createIoClient();
   }
 
   http.Client _createIoClient() {
