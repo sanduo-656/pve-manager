@@ -109,7 +109,8 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byKey(const ValueKey('connection-host-field')), findsNothing);
       expect(find.text('还没有 PVE 连接'), findsOneWidget);
-      expect(find.text(AppInfo.displayName), findsOneWidget);
+      expect(find.text(AppInfo.name), findsOneWidget);
+      expect(find.text('v${AppInfo.version}'), findsOneWidget);
       expect(find.byKey(const ValueKey('app-navigation-bar')), findsOneWidget);
     },
   );

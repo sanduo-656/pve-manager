@@ -1,24 +1,56 @@
 import 'package:flutter/material.dart';
 
 abstract final class PveTheme {
-  static const primaryBlue = Color(0xFF3448C8);
-  static const accentOrange = Color(0xFFF79009);
-  static const background = Color(0xFFF5F7FB);
-  static const textColor = Color(0xFF172239);
-  static const secondaryText = Color(0xFF6F7C92);
+  // Slate Glass & Precision Indigo tokens (WCAG AA verified in OpenPencil)
+  static const primaryBlue = Color(0xFF2F45C8);
+  static const primarySoft = Color(0xFFEEF1FF);
+  static const accentOrange = Color(0xFFF59E0B);
+  static const background = Color(0xFFF4F6FA);
+  static const cardBorder = Color(0xFFE4E9F2);
+  static const dividerColor = Color(0xFFEEF1F6);
+  static const subtleSurface = Color(0xFFEEF2F7);
+  static const textColor = Color(0xFF0F172A);
+  static const bodyText = Color(0xFF334155);
+  static const secondaryText = Color(0xFF526074);
+  static const hintText = Color(0xFF64748B);
+  static const heroStart = Color(0xFF131C33);
+  static const heroEnd = Color(0xFF233566);
+  static const onlineText = Color(0xFF047857);
+  static const onlineDot = Color(0xFF10B981);
+  static const onlineSoft = Color(0xFFECFDF5);
+  static const warnText = Color(0xFF92400E);
+  static const warnDot = Color(0xFFF59E0B);
+  static const warnSoft = Color(0xFFFFFBEB);
+  static const infoText = Color(0xFF1E3A8A);
+  static const infoDot = Color(0xFF3B5BFF);
+  static const infoSoft = Color(0xFFEEF1FF);
+  static const offlineText = Color(0xFF991B1B);
+  static const offlineDot = Color(0xFFEF4444);
+  static const offlineSoft = Color(0xFFFEF2F2);
+  static const tealAccent = Color(0xFF0F766E);
+  static const tealSoft = Color(0xFFECFEFF);
   static const fontFamily = 'Noto Sans SC';
+
+  static const cardShadow = <BoxShadow>[
+    BoxShadow(color: Color(0x080F172A), blurRadius: 12, offset: Offset(0, 2)),
+  ];
+
+  static const heroShadow = <BoxShadow>[
+    BoxShadow(color: Color(0x26131C33), blurRadius: 24, offset: Offset(0, 10)),
+  ];
 
   static TextStyle text(
     double size,
     double lineHeight, {
     FontWeight weight = FontWeight.w400,
     Color color = textColor,
+    double letterSpacing = 0,
   }) => TextStyle(
     fontFamily: fontFamily,
     fontSize: size,
     height: lineHeight / size,
     fontWeight: weight,
-    letterSpacing: 0,
+    letterSpacing: letterSpacing,
     color: color,
   );
 
@@ -30,27 +62,27 @@ abstract final class PveTheme {
         ).copyWith(
           primary: primaryBlue,
           onPrimary: Colors.white,
-          primaryContainer: const Color(0xFFE9EDFF),
+          primaryContainer: primarySoft,
           onPrimaryContainer: primaryBlue,
-          secondary: const Color(0xFF169573),
+          secondary: tealAccent,
           surface: Colors.white,
           onSurface: textColor,
           onSurfaceVariant: secondaryText,
-          surfaceContainerLowest: const Color(0xFFF8FAFD),
-          surfaceContainerLow: const Color(0xFFF1F4FA),
-          surfaceContainer: const Color(0xFFEDF0F6),
-          surfaceContainerHigh: const Color(0xFFE7ECF5),
-          surfaceContainerHighest: const Color(0xFFE0E6F0),
-          outline: const Color(0xFFADB8CC),
-          outlineVariant: const Color(0xFFE5E9F1),
-          error: const Color(0xFFB42318),
+          surfaceContainerLowest: const Color(0xFFF8FAFC),
+          surfaceContainerLow: subtleSurface,
+          surfaceContainer: const Color(0xFFE9EDF5),
+          surfaceContainerHigh: const Color(0xFFE2E8F0),
+          surfaceContainerHighest: const Color(0xFFCBD5E1),
+          outline: const Color(0xFF94A3B8),
+          outlineVariant: cardBorder,
+          error: offlineText,
         );
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
     );
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(9),
-      borderSide: const BorderSide(color: Color(0xFFE2E7F0)),
+      borderRadius: BorderRadius.circular(11),
+      borderSide: const BorderSide(color: cardBorder),
     );
     return ThemeData(
       useMaterial3: true,
@@ -62,9 +94,19 @@ abstract final class PveTheme {
         displayMedium: text(32, 42, weight: FontWeight.w700),
         displaySmall: text(28, 38, weight: FontWeight.w700),
         headlineLarge: text(28, 40, weight: FontWeight.w700),
-        headlineMedium: text(25, 36, weight: FontWeight.w700),
-        headlineSmall: text(25, 36, weight: FontWeight.w700),
-        titleLarge: text(21, 30, weight: FontWeight.w600),
+        headlineMedium: text(
+          24,
+          32,
+          weight: FontWeight.w700,
+          letterSpacing: -0.4,
+        ),
+        headlineSmall: text(
+          22,
+          30,
+          weight: FontWeight.w700,
+          letterSpacing: -0.3,
+        ),
+        titleLarge: text(20, 28, weight: FontWeight.w700, letterSpacing: -0.2),
         titleMedium: text(14, 20, weight: FontWeight.w600),
         titleSmall: text(13, 19, weight: FontWeight.w600),
         bodyLarge: text(13, 19),
@@ -80,7 +122,12 @@ abstract final class PveTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        titleTextStyle: text(25, 36, weight: FontWeight.w700),
+        titleTextStyle: text(
+          24,
+          32,
+          weight: FontWeight.w700,
+          letterSpacing: -0.4,
+        ),
       ),
       cardTheme: CardThemeData(
         color: Colors.white,
@@ -88,21 +135,21 @@ abstract final class PveTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: Color(0xFFE5E9F1)),
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: cardBorder),
         ),
       ),
       dividerTheme: const DividerThemeData(
-        color: Color(0xFFEDF0F6),
+        color: dividerColor,
         space: 1,
         thickness: 1,
       ),
       inputDecorationTheme: InputDecorationTheme(
         isDense: true,
         filled: true,
-        fillColor: const Color(0xFFF8FAFD),
+        fillColor: const Color(0xFFF8FAFC),
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
+          horizontal: 13,
           vertical: 13.5,
         ),
         border: border,
@@ -110,7 +157,7 @@ abstract final class PveTheme {
         focusedBorder: border.copyWith(
           borderSide: const BorderSide(color: primaryBlue, width: 1.5),
         ),
-        hintStyle: text(13, 19, color: secondaryText),
+        hintStyle: text(13, 19, color: hintText),
         errorStyle: text(11, 16, color: colors.error),
       ),
       searchBarTheme: SearchBarThemeData(
@@ -118,39 +165,39 @@ abstract final class PveTheme {
         elevation: const WidgetStatePropertyAll(0),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-        side: const WidgetStatePropertyAll(
-          BorderSide(color: Color(0xFFE5E9F1)),
-        ),
+        side: const WidgetStatePropertyAll(BorderSide(color: cardBorder)),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
-        hintStyle: WidgetStatePropertyAll(text(13, 19, color: secondaryText)),
+        hintStyle: WidgetStatePropertyAll(text(13, 19, color: hintText)),
         textStyle: WidgetStatePropertyAll(text(13, 19)),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 52),
+          minimumSize: const Size(48, 50),
           padding: const EdgeInsets.symmetric(horizontal: 16),
           textStyle: text(14, 20, weight: FontWeight.w600),
-          shape: shape,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(48, 46),
           backgroundColor: Colors.white,
-          foregroundColor: const Color(0xFF56647D),
-          side: const BorderSide(color: Color(0xFFDCE2EE)),
-          textStyle: text(13, 19, weight: FontWeight.w500),
+          foregroundColor: bodyText,
+          side: const BorderSide(color: cardBorder),
+          textStyle: text(13, 19, weight: FontWeight.w600),
           shape: shape,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          minimumSize: const Size(48, 46),
-          foregroundColor: const Color(0xFF64718A),
+          minimumSize: const Size(48, 44),
+          foregroundColor: secondaryText,
           textStyle: text(13, 19, weight: FontWeight.w500),
           shape: shape,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -165,7 +212,7 @@ abstract final class PveTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       snackBarTheme: const SnackBarThemeData(
         behavior: SnackBarBehavior.floating,

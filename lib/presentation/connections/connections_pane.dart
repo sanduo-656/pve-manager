@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../theme/pve_theme.dart';
 import '../view_models.dart';
 import '../widgets/feedback_views.dart';
+import '../widgets/inventory_widgets.dart';
+import '../widgets/pve_icon.dart';
 import '../widgets/status_badge.dart';
 
-class ConnectionsPane extends StatelessWidget {
+enum _HostStatusFilter { all, online, attention }
+
+class ConnectionsPane extends StatefulWidget {
   const ConnectionsPane({
     super.key,
     required this.connections,
@@ -18,6 +23,7 @@ class ConnectionsPane extends StatelessWidget {
     this.onTest,
     this.onRelogin,
     this.onRename,
+    this.versionText,
   });
 
   final List<ConnectionViewModel> connections;
@@ -31,45 +37,100 @@ class ConnectionsPane extends StatelessWidget {
   final ConnectionAction? onTest;
   final ConnectionAction? onRelogin;
   final ConnectionAction? onRename;
+  final String? versionText;
+
+  @override
+  State<ConnectionsPane> createState() => _ConnectionsPaneState();
+}
+
+class _ConnectionsPaneState extends State<ConnectionsPane> {
+  _HostStatusFilter _filter = _HostStatusFilter.all;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final connected = connections
+    final connections = widget.connections;
+    final onlineCount = connections
         .where((item) => item.status == ConnectionStatus.connected)
         .length;
+    final reconnectingCount = connections
+        .where(
+          (item) =>
+              item.status == ConnectionStatus.reconnecting ||
+              item.status == ConnectionStatus.checking,
+        )
+        .length;
+    final attentionCount = connections
+        .where((item) => item.status != ConnectionStatus.connected)
+        .length;
+    final visible = connections.where((item) {
+      return switch (_filter) {
+        _HostStatusFilter.all => true,
+        _HostStatusFilter.online => item.status == ConnectionStatus.connected,
+        _HostStatusFilter.attention =>
+          item.status != ConnectionStatus.connected,
+      };
+    }).toList();
+
+    final summaryParts = <String>[
+      if (onlineCount > 0) '$onlineCount 台已连接',
+      if (reconnectingCount > 0) '$reconnectingCount 台重连中',
+      if (attentionCount - reconnectingCount > 0)
+        '${attentionCount - reconnectingCount} 台待处理',
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final heading = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('连接', style: theme.textTheme.headlineSmall),
-                  const SizedBox(height: 3),
                   Text(
                     connections.isEmpty
-                        ? '管理你的 PVE 服务器'
-                        : '${connections.length} 个服务器 · $connected 个已连接',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                        ? '尚未添加主机'
+                        : '${connections.length} 台已保存主机',
+                    style: inventoryText(
+                      14,
+                      weight: FontWeight.w700,
+                      color: PveTheme.textColor,
                     ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    summaryParts.isEmpty
+                        ? '添加 Proxmox VE 服务器后即可统一管理'
+                        : summaryParts.join(' · '),
+                    style: inventoryText(11.5, color: PveTheme.secondaryText),
                   ),
                 ],
               );
               final addButton = FilledButton.icon(
-                onPressed: () => onAdd(),
-                icon: const Icon(Icons.add),
-                label: const Text('新增连接'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: PveTheme.primaryBlue,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  textStyle: inventoryText(12.5, weight: FontWeight.w600),
+                ),
+                onPressed: () => widget.onAdd(),
+                icon: const PveIcon(
+                  PveIconName.plus,
+                  size: 16,
+                  color: Colors.white,
+                ),
+                label: const Text('新增主机'),
               );
               if (constraints.maxWidth < 300 ||
                   MediaQuery.textScalerOf(context).scale(1) > 1.3) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [heading, const SizedBox(height: 16), addButton],
+                  children: [heading, const SizedBox(height: 12), addButton],
                 );
               }
               return Row(
@@ -82,13 +143,48 @@ class ConnectionsPane extends StatelessWidget {
             },
           ),
         ),
-        PartialErrorBanner(
-          errors: partialErrors,
-          onRetry: onRetryPartialErrors,
-        ),
+        if (connections.length >= 4)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _FilterChip(
+                    label: '全部 · ${connections.length}',
+                    selected: _filter == _HostStatusFilter.all,
+                    onTap: () =>
+                        setState(() => _filter = _HostStatusFilter.all),
+                  ),
+                  const SizedBox(width: 8),
+                  _FilterChip(
+                    label: '在线 · $onlineCount',
+                    selected: _filter == _HostStatusFilter.online,
+                    onTap: () =>
+                        setState(() => _filter = _HostStatusFilter.online),
+                  ),
+                  const SizedBox(width: 8),
+                  _FilterChip(
+                    label: '异常 · $attentionCount',
+                    selected: _filter == _HostStatusFilter.attention,
+                    onTap: () =>
+                        setState(() => _filter = _HostStatusFilter.attention),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (widget.partialErrors.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: PartialErrorBanner(
+              errors: widget.partialErrors,
+              onRetry: widget.onRetryPartialErrors,
+            ),
+          ),
         Expanded(
-          child: !state.showsContent
-              ? PaneStateView(state: state, onAction: onStateAction)
+          child: !widget.state.showsContent
+              ? PaneStateView(state: widget.state, onAction: widget.onStateAction)
               : connections.isEmpty
               ? PaneStateView(
                   state: const PaneStateViewModel(
@@ -97,48 +193,61 @@ class ConnectionsPane extends StatelessWidget {
                     message: '添加第一个服务器连接后即可查看和管理资源。',
                     actionLabel: '新增连接',
                   ),
-                  onAction: onAdd,
+                  onAction: widget.onAdd,
                 )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    return Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 720),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.surface,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: theme.colorScheme.outlineVariant,
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: ListView.separated(
-                              shrinkWrap: true,
-                              padding: EdgeInsets.zero,
-                              itemCount: connections.length,
-                              separatorBuilder: (_, _) => const Divider(
-                                height: 1,
-                                indent: 16,
-                                endIndent: 16,
-                              ),
-                              itemBuilder: (context, index) => _ConnectionItem(
-                                connection: connections[index],
-                                onEdit: onEdit,
-                                onDelete: onDelete,
-                                onTest: onTest,
-                                onRelogin: onRelogin,
-                                onRename: onRename,
+              : Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 2, 20, 28),
+                      children: [
+                        for (final item in visible) ...[
+                          _ConnectionCard(
+                            connection: item,
+                            onEdit: widget.onEdit,
+                            onDelete: widget.onDelete,
+                            onTest: widget.onTest,
+                            onRelogin: widget.onRelogin,
+                            onRename: widget.onRename,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        if (visible.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 28),
+                            child: Text(
+                              '当前筛选下没有主机',
+                              textAlign: TextAlign.center,
+                              style: inventoryText(
+                                13,
+                                color: PveTheme.secondaryText,
                               ),
                             ),
                           ),
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.all(13),
+                          decoration: BoxDecoration(
+                            color: PveTheme.subtleSurface,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            '点击卡片右侧「更多」可随时重命名（离线也能直接改名，不影响已保存的密码与证书指纹）。',
+                            style: inventoryText(
+                              11.5,
+                              color: PveTheme.secondaryText,
+                            ),
+                          ),
                         ),
-                      ),
-                    );
-                  },
+                        if (widget.versionText != null &&
+                            widget.versionText!.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          _AboutCard(versionText: widget.versionText!),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
         ),
       ],
@@ -146,10 +255,108 @@ class ConnectionsPane extends StatelessWidget {
   }
 }
 
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: selected ? PveTheme.textColor : Colors.white,
+    borderRadius: BorderRadius.circular(999),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 32),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? PveTheme.textColor : PveTheme.cardBorder,
+          ),
+        ),
+        child: Text(
+          label,
+          style: inventoryText(
+            12,
+            color: selected ? Colors.white : PveTheme.bodyText,
+            weight: selected ? FontWeight.w600 : FontWeight.w500,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _AboutCard extends StatelessWidget {
+  const _AboutCard({required this.versionText});
+  final String versionText;
+
+  @override
+  Widget build(BuildContext context) => InventorySurface(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    radius: 14,
+    child: Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [PveTheme.heroStart, PveTheme.primaryBlue],
+            ),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          alignment: Alignment.center,
+          child: const Text(
+            'PV',
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                versionText,
+                key: const ValueKey('about-version-text'),
+                style: inventoryText(
+                  12.5,
+                  weight: FontWeight.w600,
+                  color: PveTheme.textColor,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                'HTTPS 证书指纹固定 · 密码仅存于本机安全存储',
+                style: inventoryText(11, color: PveTheme.secondaryText),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 enum _ConnectionMenuAction { test, relogin, edit, rename, delete }
 
-class _ConnectionItem extends StatelessWidget {
-  const _ConnectionItem({
+class _ConnectionCard extends StatelessWidget {
+  const _ConnectionCard({
     required this.connection,
     required this.onEdit,
     required this.onDelete,
@@ -167,192 +374,299 @@ class _ConnectionItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surface,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 4, 18),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: colors.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
+    final (iconBg, iconFg, noticeBg, noticeFg) = switch (connection.status) {
+      ConnectionStatus.connected => (
+        PveTheme.onlineSoft,
+        PveTheme.onlineText,
+        PveTheme.onlineSoft,
+        PveTheme.onlineText,
+      ),
+      ConnectionStatus.reconnecting || ConnectionStatus.checking => (
+        PveTheme.infoSoft,
+        PveTheme.infoText,
+        PveTheme.infoSoft,
+        PveTheme.infoText,
+      ),
+      ConnectionStatus.authenticationRequired ||
+      ConnectionStatus.certificateRequired => (
+        PveTheme.warnSoft,
+        PveTheme.warnText,
+        PveTheme.warnSoft,
+        PveTheme.warnText,
+      ),
+      ConnectionStatus.networkUnavailable || ConnectionStatus.error => (
+        PveTheme.offlineSoft,
+        PveTheme.offlineText,
+        PveTheme.offlineSoft,
+        PveTheme.offlineText,
+      ),
+      ConnectionStatus.unknown => (
+        PveTheme.subtleSurface,
+        PveTheme.secondaryText,
+        PveTheme.subtleSurface,
+        PveTheme.secondaryText,
+      ),
+    };
+    final showNotice =
+        connection.status != ConnectionStatus.connected &&
+        ((connection.detail != null && connection.detail!.isNotEmpty) ||
+            onRelogin != null);
+    final certLabel = switch (connection.certificateStatus) {
+      CertificateStatus.systemTrusted => '系统信任',
+      CertificateStatus.pinned => '已固定指纹',
+      _ => null,
+    };
+
+    return InventorySurface(
+      padding: const EdgeInsets.all(15),
+      radius: 16,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Center(
+                  child: PveIcon(
+                    PveIconName.server,
+                    size: 20,
+                    color: iconFg,
+                  ),
+                ),
               ),
-              child: Icon(
-                Icons.dns_outlined,
-                color: colors.onPrimaryContainer,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    connection.name,
-                    style: Theme.of(context).textTheme.titleMedium,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    connection.endpoint,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    connection.account,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      ConnectionStatusBadge(connection.status),
-                      if (connection.certificateStatus ==
-                              CertificateStatus.untrusted ||
-                          connection.certificateStatus ==
-                              CertificateStatus.changed)
-                        CertificateStatusBadge(connection.certificateStatus)
-                      else
-                        Tooltip(
-                          message: switch (connection.certificateStatus) {
-                            CertificateStatus.systemTrusted => '证书由系统信任',
-                            CertificateStatus.pinned => '已固定服务器证书指纹',
-                            _ => '证书尚未检查',
-                          },
-                          child: Icon(
-                            connection.certificateStatus ==
-                                    CertificateStatus.unknown
-                                ? Icons.shield_outlined
-                                : Icons.verified_user_outlined,
-                            size: 16,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      if (connection.rememberPassword)
-                        Tooltip(
-                          message: '密码已加密保存在此设备',
-                          child: Icon(
-                            Icons.key_outlined,
-                            size: 16,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
-                  if (connection.detail case final detail?
-                      when detail != '已连接' && detail.isNotEmpty) ...[
-                    const SizedBox(height: 7),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      detail,
+                      connection.name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color:
-                            connection.status == ConnectionStatus.error ||
-                                connection.status ==
-                                    ConnectionStatus.networkUnavailable
-                            ? colors.error
-                            : colors.onSurfaceVariant,
+                      style: inventoryText(
+                        15,
+                        weight: FontWeight.w700,
+                        color: PveTheme.textColor,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      connection.endpoint,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: inventoryText(
+                        11.5,
+                        numeric: true,
+                        color: PveTheme.secondaryText,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      connection.account,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: inventoryText(
+                        11,
+                        numeric: true,
+                        color: PveTheme.hintText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuButton<_ConnectionMenuAction>(
+                enabled:
+                    onEdit != null ||
+                    onDelete != null ||
+                    onTest != null ||
+                    onRelogin != null ||
+                    onRename != null,
+                tooltip: '连接操作',
+                icon: const Icon(
+                  Icons.more_vert,
+                  size: 20,
+                  color: PveTheme.secondaryText,
+                ),
+                onSelected: (action) {
+                  switch (action) {
+                    case _ConnectionMenuAction.test:
+                      onTest?.call(connection);
+                    case _ConnectionMenuAction.relogin:
+                      onRelogin?.call(connection);
+                    case _ConnectionMenuAction.edit:
+                      onEdit?.call(connection);
+                    case _ConnectionMenuAction.rename:
+                      onRename?.call(connection);
+                    case _ConnectionMenuAction.delete:
+                      onDelete?.call(connection);
+                  }
+                },
+                itemBuilder: (context) => [
+                  if (onTest != null)
+                    const PopupMenuItem(
+                      value: _ConnectionMenuAction.test,
+                      child: ListTile(
+                        leading: Icon(Icons.network_check),
+                        title: Text('测试连接'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  if (onRelogin != null)
+                    const PopupMenuItem(
+                      value: _ConnectionMenuAction.relogin,
+                      child: ListTile(
+                        leading: Icon(Icons.refresh),
+                        title: Text('重新连接'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  if (onRename != null)
+                    const PopupMenuItem(
+                      value: _ConnectionMenuAction.rename,
+                      child: ListTile(
+                        leading: Icon(Icons.drive_file_rename_outline),
+                        title: Text('重命名'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  if (onEdit != null)
+                    const PopupMenuItem(
+                      value: _ConnectionMenuAction.edit,
+                      child: ListTile(
+                        leading: Icon(Icons.edit_outlined),
+                        title: Text('编辑'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  if (onDelete != null)
+                    const PopupMenuItem(
+                      value: _ConnectionMenuAction.delete,
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.delete_outline,
+                          color: PveTheme.offlineText,
+                        ),
+                        title: Text(
+                          '删除',
+                          style: TextStyle(color: PveTheme.offlineText),
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 11),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ConnectionStatusBadge(connection.status),
+              if (connection.certificateStatus == CertificateStatus.untrusted ||
+                  connection.certificateStatus == CertificateStatus.changed)
+                CertificateStatusBadge(connection.certificateStatus)
+              else if (certLabel != null)
+                _MetaPill(icon: PveIconName.shieldCheck, label: certLabel),
+              if (connection.rememberPassword)
+                const _MetaPill(icon: PveIconName.lockKeyhole, label: '已记密码'),
+            ],
+          ),
+          if (showNotice) ...[
+            const SizedBox(height: 11),
+            Container(
+              padding: const EdgeInsets.fromLTRB(11, 8, 8, 8),
+              decoration: BoxDecoration(
+                color: noticeBg,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      (connection.detail != null &&
+                              connection.detail!.isNotEmpty &&
+                              connection.detail != '已连接')
+                          ? connection.detail!
+                          : '点击右侧按钮尝试重新连接',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: inventoryText(11, color: noticeFg),
+                    ),
+                  ),
+                  if (onRelogin != null) ...[
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        backgroundColor: Colors.white,
+                        foregroundColor: PveTheme.primaryBlue,
+                        side: const BorderSide(color: PveTheme.cardBorder),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                      ),
+                      onPressed: () => onRelogin!(connection),
+                      icon: const PveIcon(
+                        PveIconName.refreshCw,
+                        size: 13,
+                        color: PveTheme.primaryBlue,
+                      ),
+                      label: Text(
+                        '重连',
+                        style: inventoryText(
+                          11.5,
+                          weight: FontWeight.w600,
+                          color: PveTheme.primaryBlue,
+                        ),
                       ),
                     ),
                   ],
                 ],
               ),
             ),
-            PopupMenuButton<_ConnectionMenuAction>(
-              enabled:
-                  onEdit != null ||
-                  onDelete != null ||
-                  onTest != null ||
-                  onRelogin != null,
-              tooltip: '连接操作',
-              icon: const Icon(Icons.more_vert),
-              onSelected: (action) {
-                switch (action) {
-                  case _ConnectionMenuAction.test:
-                    onTest?.call(connection);
-                  case _ConnectionMenuAction.relogin:
-                    onRelogin?.call(connection);
-                  case _ConnectionMenuAction.edit:
-                    onEdit?.call(connection);
-                  case _ConnectionMenuAction.rename:
-                    onRename?.call(connection);
-                  case _ConnectionMenuAction.delete:
-                    _confirmDelete(context);
-                }
-              },
-              itemBuilder: (context) => [
-                if (onTest != null)
-                  const PopupMenuItem(
-                    value: _ConnectionMenuAction.test,
-                    child: ListTile(
-                      leading: Icon(Icons.network_check),
-                      title: Text('测试连接'),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                if (onRelogin != null)
-                  const PopupMenuItem(
-                    value: _ConnectionMenuAction.relogin,
-                    child: ListTile(
-                      leading: Icon(Icons.login),
-                      title: Text('重新登录'),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                if (onEdit != null)
-                  const PopupMenuItem(
-                    value: _ConnectionMenuAction.edit,
-                    child: ListTile(
-                      leading: Icon(Icons.edit_outlined),
-                      title: Text('编辑'),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                if (onRename != null)
-                  const PopupMenuItem(
-                    value: _ConnectionMenuAction.rename,
-                    child: ListTile(
-                      leading: Icon(Icons.drive_file_rename_outline),
-                      title: Text('重命名'),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                if (onDelete != null)
-                  PopupMenuItem(
-                    value: _ConnectionMenuAction.delete,
-                    child: ListTile(
-                      leading: Icon(Icons.delete_outline, color: colors.error),
-                      title: Text('删除', style: TextStyle(color: colors.error)),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-              ],
-            ),
           ],
-        ),
+        ],
       ),
     );
   }
+}
 
-  Future<void> _confirmDelete(BuildContext context) async {
-    await onDelete?.call(connection);
-  }
+class _MetaPill extends StatelessWidget {
+  const _MetaPill({required this.icon, required this.label});
+  final PveIconName icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+    decoration: BoxDecoration(
+      color: PveTheme.subtleSurface,
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PveIcon(icon, size: 12, color: PveTheme.secondaryText),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: inventoryText(
+            10.5,
+            weight: FontWeight.w500,
+            color: PveTheme.secondaryText,
+          ),
+        ),
+      ],
+    ),
+  );
 }

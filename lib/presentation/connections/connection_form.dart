@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/pve_theme.dart';
 import '../view_models.dart';
 import '../widgets/feedback_views.dart';
+import '../widgets/inventory_widgets.dart';
 import '../widgets/pve_icon.dart';
 
 class ConnectionForm extends StatefulWidget {
@@ -152,17 +154,17 @@ class _ConnectionFormState extends State<ConnectionForm> {
     Widget? suffix,
   }) => InputDecoration(
     hintText: hint,
-    hintStyle: _textStyle(15, const Color(0xFF8A94A8), height: 22 / 15),
+    hintStyle: _textStyle(14.5, PveTheme.hintText, height: 21 / 14.5),
     isDense: true,
     filled: true,
-    fillColor: const Color(0xFFF8FAFD),
+    fillColor: const Color(0xFFF8FAFC),
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-    constraints: const BoxConstraints(minHeight: 50),
+    constraints: const BoxConstraints(minHeight: 48),
     border: _inputBorder,
     enabledBorder: _inputBorder,
     disabledBorder: _inputBorder,
     focusedBorder: _inputBorder.copyWith(
-      borderSide: const BorderSide(color: Color(0xFF3448C8)),
+      borderSide: const BorderSide(color: PveTheme.primaryBlue, width: 1.4),
     ),
     errorBorder: _inputBorder.copyWith(
       borderSide: BorderSide(color: Theme.of(context).colorScheme.error),
@@ -174,23 +176,23 @@ class _ConnectionFormState extends State<ConnectionForm> {
       height: 16 / 11,
     ),
     suffixIcon: suffix,
-    suffixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 50),
+    suffixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
   );
 
   static const _inputBorder = OutlineInputBorder(
-    borderRadius: BorderRadius.all(Radius.circular(8)),
-    borderSide: BorderSide(color: Color(0xFFE2E7F0)),
+    borderRadius: BorderRadius.all(Radius.circular(11)),
+    borderSide: BorderSide(color: PveTheme.cardBorder),
   );
 
   @override
   Widget build(BuildContext context) {
-    final fieldStyle = _textStyle(15, const Color(0xFF34415A), height: 22 / 15);
+    final fieldStyle = _textStyle(15, PveTheme.textColor, height: 22 / 15);
     return ColoredBox(
-      color: Colors.white,
+      color: PveTheme.background,
       child: SafeArea(
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(28, 28, 28, 28),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
@@ -204,7 +206,7 @@ class _ConnectionFormState extends State<ConnectionForm> {
                         onCancel: _busy ? null : widget.onCancel,
                         showCancel: widget.onCancel != null,
                       ),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 20),
                     ],
                     Form(
                       key: _formKey,
@@ -212,250 +214,321 @@ class _ConnectionFormState extends State<ConnectionForm> {
                         key: const ValueKey('connection-form-surface'),
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _LabeledField(
-                            label: '主机名称（别名）',
-                            child: TextFormField(
-                              key: const ValueKey('connection-name-field'),
-                              controller: _nameController,
-                              enabled: !_busy,
-                              style: fieldStyle,
-                              textInputAction: TextInputAction.next,
-                              maxLength: 32,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.deny(
-                                  RegExp(r'[\x00-\x1F\x7F]'),
+                          InventorySurface(
+                            padding: const EdgeInsets.all(18),
+                            radius: 18,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _LabeledField(
+                                  label: '主机名称（别名）',
+                                  optionalLabel: '选填',
+                                  help: '留空默认使用服务器地址，连接后可随时离线改名。',
+                                  child: TextFormField(
+                                    key: const ValueKey(
+                                      'connection-name-field',
+                                    ),
+                                    controller: _nameController,
+                                    enabled: !_busy,
+                                    style: fieldStyle,
+                                    textInputAction: TextInputAction.next,
+                                    maxLength: 32,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.deny(
+                                        RegExp(r'[\x00-\x1F\x7F]'),
+                                      ),
+                                    ],
+                                    decoration: _inputDecoration(
+                                      hint: '例如：家里 NAS / 公司测试机',
+                                    ).copyWith(counterText: ''),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  '留空默认使用服务器地址，连接后可随时离线改名',
+                                  style: _textStyle(
+                                    11,
+                                    PveTheme.secondaryText,
+                                    height: 16 / 11,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                _LabeledField(
+                                  label: '服务器地址',
+                                  required: true,
+                                  child: TextFormField(
+                                    key: const ValueKey(
+                                      'connection-host-field',
+                                    ),
+                                    controller: _hostController,
+                                    enabled: !_busy,
+                                    style: fieldStyle,
+                                    keyboardType: TextInputType.url,
+                                    textInputAction: TextInputAction.next,
+                                    autocorrect: false,
+                                    enableSuggestions: false,
+                                    decoration: _inputDecoration(
+                                      hint: '192.168.1.10',
+                                    ),
+                                    validator: (value) {
+                                      final host = value?.trim() ?? '';
+                                      if (host.isEmpty) return '请输入主机名或 IP';
+                                      if (host.contains('://') ||
+                                          host.contains('/')) {
+                                        return '仅输入主机名或 IP，不含协议和路径';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                _LabeledField(
+                                  label: '用户名',
+                                  required: true,
+                                  child: TextFormField(
+                                    key: const ValueKey(
+                                      'connection-username-field',
+                                    ),
+                                    controller: _usernameController,
+                                    enabled: !_busy,
+                                    style: fieldStyle,
+                                    textInputAction: TextInputAction.next,
+                                    autocorrect: false,
+                                    enableSuggestions: false,
+                                    autofillHints: const [
+                                      AutofillHints.username,
+                                    ],
+                                    decoration: _inputDecoration(hint: 'root'),
+                                    validator: _required('请输入用户名'),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                _LabeledField(
+                                  label: '密码',
+                                  required: widget.requirePassword,
+                                  child: TextFormField(
+                                    key: const ValueKey(
+                                      'connection-password-field',
+                                    ),
+                                    controller: _passwordController,
+                                    enabled: !_busy,
+                                    style: fieldStyle,
+                                    obscureText: _obscurePassword,
+                                    textInputAction: TextInputAction.done,
+                                    autofillHints: const [
+                                      AutofillHints.password,
+                                    ],
+                                    autocorrect: false,
+                                    enableSuggestions: false,
+                                    onFieldSubmitted: (_) =>
+                                        _run(widget.onSubmit),
+                                    decoration: _inputDecoration(
+                                      hint: widget.requirePassword
+                                          ? '登录密码'
+                                          : '留空则不更改',
+                                      suffix: IconButton(
+                                        tooltip: _obscurePassword
+                                            ? '显示密码'
+                                            : '隐藏密码',
+                                        padding: EdgeInsets.zero,
+                                        style: IconButton.styleFrom(
+                                          minimumSize: const Size(48, 48),
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        onPressed: _busy
+                                            ? null
+                                            : () => setState(
+                                                () => _obscurePassword =
+                                                    !_obscurePassword,
+                                              ),
+                                        icon: PveIcon(
+                                          _obscurePassword
+                                              ? PveIconName.eye
+                                              : PveIconName.eyeOff,
+                                          size: 20,
+                                          color: PveTheme.hintText,
+                                        ),
+                                      ),
+                                    ),
+                                    validator: widget.requirePassword
+                                        ? _required('请输入密码')
+                                        : null,
+                                  ),
                                 ),
                               ],
-                              decoration: _inputDecoration(
-                                hint: '例如：家里 NAS；留空使用服务器地址',
-                              ).copyWith(counterText: ''),
                             ),
                           ),
-                          const SizedBox(height: 22),
-                          _LabeledField(
-                            label: '服务器地址',
-                            child: TextFormField(
-                              key: const ValueKey('connection-host-field'),
-                              controller: _hostController,
-                              enabled: !_busy,
-                              style: fieldStyle,
-                              keyboardType: TextInputType.url,
-                              textInputAction: TextInputAction.next,
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              decoration: _inputDecoration(
-                                hint: '192.168.1.10',
-                              ),
-                              validator: (value) {
-                                final host = value?.trim() ?? '';
-                                if (host.isEmpty) return '请输入主机名或 IP';
-                                if (host.contains('://') ||
-                                    host.contains('/')) {
-                                  return '仅输入主机名或 IP，不含协议和路径';
-                                }
-                                return null;
-                              },
+                          const SizedBox(height: 12),
+                          InventorySurface(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 4,
                             ),
-                          ),
-                          const SizedBox(height: 22),
-                          _LabeledField(
-                            label: '用户名',
-                            child: TextFormField(
-                              key: const ValueKey('connection-username-field'),
-                              controller: _usernameController,
-                              enabled: !_busy,
-                              style: fieldStyle,
-                              textInputAction: TextInputAction.next,
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              autofillHints: const [AutofillHints.username],
-                              decoration: _inputDecoration(hint: 'root'),
-                              validator: _required('请输入用户名'),
-                            ),
-                          ),
-                          const SizedBox(height: 22),
-                          _LabeledField(
-                            label: '密码',
-                            child: TextFormField(
-                              key: const ValueKey('connection-password-field'),
-                              controller: _passwordController,
-                              enabled: !_busy,
-                              style: fieldStyle,
-                              obscureText: _obscurePassword,
-                              textInputAction: TextInputAction.done,
-                              autofillHints: const [AutofillHints.password],
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              onFieldSubmitted: (_) => _run(widget.onSubmit),
-                              decoration: _inputDecoration(
-                                hint: widget.requirePassword
-                                    ? '登录密码'
-                                    : '留空则不更改',
-                                suffix: IconButton(
-                                  tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
-                                  padding: EdgeInsets.zero,
-                                  style: IconButton.styleFrom(
-                                    minimumSize: const Size(48, 50),
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  onPressed: _busy
+                            radius: 14,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _AdvancedToggle(
+                                  summary: _advancedSummary,
+                                  expanded: _advancedExpanded,
+                                  onTap: _busy
                                       ? null
                                       : () => setState(
-                                          () => _obscurePassword =
-                                              !_obscurePassword,
+                                          () => _advancedExpanded =
+                                              !_advancedExpanded,
                                         ),
-                                  icon: PveIcon(
-                                    _obscurePassword
-                                        ? PveIconName.eye
-                                        : PveIconName.eyeOff,
-                                    size: 20,
-                                    color: const Color(0xFF8A94A8),
-                                  ),
                                 ),
-                              ),
-                              validator: widget.requirePassword
-                                  ? _required('请输入密码')
-                                  : null,
-                            ),
-                          ),
-                          const SizedBox(height: 22),
-                          _AdvancedToggle(
-                            summary: _advancedSummary,
-                            expanded: _advancedExpanded,
-                            onTap: _busy
-                                ? null
-                                : () => setState(
-                                    () =>
-                                        _advancedExpanded = !_advancedExpanded,
-                                  ),
-                          ),
-                          Offstage(
-                            offstage: !_advancedExpanded,
-                            child: Padding(
-                              key: const ValueKey('connection-advanced-fields'),
-                              padding: const EdgeInsets.only(top: 22),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _FieldPair(
-                                    leading: _LabeledField(
-                                      label: '端口',
-                                      child: TextFormField(
-                                        key: const ValueKey(
-                                          'connection-port-field',
-                                        ),
-                                        controller: _portController,
-                                        enabled: !_busy,
-                                        style: fieldStyle,
-                                        keyboardType: TextInputType.number,
-                                        textInputAction: TextInputAction.next,
-                                        inputFormatters: [
-                                          FilteringTextInputFormatter
-                                              .digitsOnly,
-                                        ],
-                                        decoration: _inputDecoration(),
-                                        validator: _validatePort,
-                                      ),
+                                Offstage(
+                                  offstage: !_advancedExpanded,
+                                  child: Padding(
+                                    key: const ValueKey(
+                                      'connection-advanced-fields',
                                     ),
-                                    trailing: _LabeledField(
-                                      label: '认证域',
-                                      help:
-                                          'Linux 系统账号请选择 pam，也可直接填写 root@pam。',
-                                      child: TextFormField(
-                                        key: const ValueKey(
-                                          'connection-realm-field',
-                                        ),
-                                        controller: _realmController,
-                                        enabled: !_busy,
-                                        style: fieldStyle,
-                                        textInputAction: TextInputAction.next,
-                                        autocorrect: false,
-                                        enableSuggestions: false,
-                                        decoration: _inputDecoration(
-                                          suffix: PopupMenuButton<String>(
-                                            key: const ValueKey(
-                                              'connection-realm-menu',
-                                            ),
-                                            tooltip: '选择认证域',
-                                            enabled: !_busy,
-                                            padding: EdgeInsets.zero,
-                                            icon: const PveIcon(
-                                              PveIconName.chevronDown,
-                                              size: 16,
-                                              color: Color(0xFF8A94A8),
-                                            ),
-                                            onSelected: _selectRealm,
-                                            itemBuilder: (_) => const [
-                                              PopupMenuItem(
-                                                value: 'pam',
-                                                child: Text('pam · Linux 系统账号'),
+                                    padding: const EdgeInsets.only(
+                                      top: 12,
+                                      bottom: 14,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        _FieldPair(
+                                          leading: _LabeledField(
+                                            label: '端口',
+                                            child: TextFormField(
+                                              key: const ValueKey(
+                                                'connection-port-field',
                                               ),
-                                              PopupMenuItem(
-                                                value: 'pve',
-                                                child: Text(
-                                                  'pve · Proxmox VE 账号',
+                                              controller: _portController,
+                                              enabled: !_busy,
+                                              style: fieldStyle,
+                                              keyboardType:
+                                                  TextInputType.number,
+                                              textInputAction:
+                                                  TextInputAction.next,
+                                              inputFormatters: [
+                                                FilteringTextInputFormatter
+                                                    .digitsOnly,
+                                              ],
+                                              decoration: _inputDecoration(),
+                                              validator: _validatePort,
+                                            ),
+                                          ),
+                                          trailing: _LabeledField(
+                                            label: '认证域',
+                                            help:
+                                                'Linux 系统账号请选择 pam，也可直接填写 root@pam。',
+                                            child: TextFormField(
+                                              key: const ValueKey(
+                                                'connection-realm-field',
+                                              ),
+                                              controller: _realmController,
+                                              enabled: !_busy,
+                                              style: fieldStyle,
+                                              textInputAction:
+                                                  TextInputAction.next,
+                                              autocorrect: false,
+                                              enableSuggestions: false,
+                                              decoration: _inputDecoration(
+                                                suffix: PopupMenuButton<String>(
+                                                  key: const ValueKey(
+                                                    'connection-realm-menu',
+                                                  ),
+                                                  tooltip: '选择认证域',
+                                                  enabled: !_busy,
+                                                  padding: EdgeInsets.zero,
+                                                  icon: const PveIcon(
+                                                    PveIconName.chevronDown,
+                                                    size: 16,
+                                                    color: PveTheme.hintText,
+                                                  ),
+                                                  onSelected: _selectRealm,
+                                                  itemBuilder: (_) => const [
+                                                    PopupMenuItem(
+                                                      value: 'pam',
+                                                      child: Text(
+                                                        'pam · Linux 系统账号',
+                                                      ),
+                                                    ),
+                                                    PopupMenuItem(
+                                                      value: 'pve',
+                                                      child: Text(
+                                                        'pve · Proxmox VE 账号',
+                                                      ),
+                                                    ),
+                                                    PopupMenuItem(
+                                                      value: 'custom',
+                                                      child: Text('自定义认证域…'),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
-                                              PopupMenuItem(
-                                                value: 'custom',
-                                                child: Text('自定义认证域…'),
-                                              ),
-                                            ],
+                                              validator: _validateRealm,
+                                            ),
                                           ),
                                         ),
-                                        validator: _validateRealm,
-                                      ),
+                                        if (widget.onTest != null) ...[
+                                          const SizedBox(height: 12),
+                                          TextButton(
+                                            key: const ValueKey(
+                                              'test-connection-button',
+                                            ),
+                                            onPressed: _busy
+                                                ? null
+                                                : () => _run(widget.onTest!),
+                                            style: TextButton.styleFrom(
+                                              foregroundColor:
+                                                  PveTheme.primaryBlue,
+                                              minimumSize: const Size.fromHeight(
+                                                42,
+                                              ),
+                                              textStyle: _textStyle(
+                                                13,
+                                                PveTheme.primaryBlue,
+                                                weight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              widget.isTesting
+                                                  ? '正在测试…'
+                                                  : '测试连接',
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ),
-                                  const SizedBox(height: 22),
-                                  if (widget.onTest != null) ...[
-                                    const SizedBox(height: 14),
-                                    TextButton(
-                                      key: const ValueKey(
-                                        'test-connection-button',
-                                      ),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(widget.onTest!),
-                                      style: TextButton.styleFrom(
-                                        foregroundColor: const Color(
-                                          0xFF3448C8,
-                                        ),
-                                        minimumSize: const Size.fromHeight(44),
-                                        textStyle: _textStyle(
-                                          13,
-                                          const Color(0xFF3448C8),
-                                          weight: FontWeight.w500,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        widget.isTesting ? '正在测试…' : '测试连接',
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 22),
-                          _RememberPassword(
-                            value: _rememberPassword,
-                            onChanged: _busy
-                                ? null
-                                : (value) =>
-                                      setState(() => _rememberPassword = value),
+                          const SizedBox(height: 12),
+                          InventorySurface(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            radius: 14,
+                            child: _RememberPassword(
+                              value: _rememberPassword,
+                              onChanged: _busy
+                                  ? null
+                                  : (value) => setState(
+                                      () => _rememberPassword = value,
+                                    ),
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 22),
                     FilledButton(
                       key: const ValueKey('save-connection-button'),
                       onPressed: _busy ? null : () => _run(widget.onSubmit),
                       style: FilledButton.styleFrom(
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        backgroundColor: const Color(0xFF3448C8),
+                        backgroundColor: PveTheme.primaryBlue,
                         foregroundColor: Colors.white,
                         minimumSize: const Size.fromHeight(50),
                         padding: const EdgeInsets.symmetric(
@@ -463,7 +536,7 @@ class _ConnectionFormState extends State<ConnectionForm> {
                           vertical: 14,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(13),
                         ),
                         textStyle: _textStyle(
                           15,
@@ -645,29 +718,59 @@ class _FieldPair extends StatelessWidget {
 }
 
 class _LabeledField extends StatelessWidget {
-  const _LabeledField({required this.label, required this.child, this.help});
+  const _LabeledField({
+    required this.label,
+    required this.child,
+    this.help,
+    this.required = false,
+    this.optionalLabel,
+  });
   final String label;
   final Widget child;
   final String? help;
+  final bool required;
+  final String? optionalLabel;
 
   @override
   Widget build(BuildContext context) {
-    final labelWidget = Text(
-      label,
-      style: _textStyle(
-        13,
-        const Color(0xFF34415A),
-        height: 19 / 13,
-        weight: FontWeight.w500,
-      ),
+    final labelRow = Row(
+      children: [
+        Flexible(
+          child: Text(
+            label,
+            style: _textStyle(
+              12.5,
+              PveTheme.bodyText,
+              height: 18 / 12.5,
+              weight: FontWeight.w600,
+            ),
+          ),
+        ),
+        if (required) ...[
+          const SizedBox(width: 4),
+          Text(
+            '*',
+            style: _textStyle(
+              12.5,
+              PveTheme.offlineText,
+              height: 18 / 12.5,
+              weight: FontWeight.w600,
+            ),
+          ),
+        ] else if (optionalLabel != null) ...[
+          const SizedBox(width: 6),
+          Text(
+            optionalLabel!,
+            style: _textStyle(11, PveTheme.secondaryText, height: 16 / 11),
+          ),
+        ],
+      ],
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        help == null
-            ? labelWidget
-            : Tooltip(message: help!, child: labelWidget),
-        const SizedBox(height: 9),
+        help == null ? labelRow : Tooltip(message: help!, child: labelRow),
+        const SizedBox(height: 7),
         Semantics(label: label, child: child),
       ],
     );
@@ -785,14 +888,28 @@ class _RememberPassword extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                '记住密码',
-                style: _textStyle(
-                  13,
-                  const Color(0xFF34415A),
-                  height: 19 / 13,
-                  weight: FontWeight.w500,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '记住密码',
+                    style: _textStyle(
+                      13,
+                      PveTheme.textColor,
+                      height: 19 / 13,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '默认关闭；开启后加密保存，会话过期自动恢复',
+                    style: _textStyle(
+                      11,
+                      PveTheme.secondaryText,
+                      height: 16 / 11,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(width: 12),

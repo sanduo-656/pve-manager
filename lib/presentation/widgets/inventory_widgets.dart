@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../theme/pve_theme.dart';
 import 'pve_icon.dart';
 
-const inventoryInk = Color(0xFF172239);
-const inventoryMuted = Color(0xFF6F7C92);
-const inventoryBorder = Color(0xFFE5E9F1);
+const inventoryInk = PveTheme.textColor;
+const inventoryMuted = PveTheme.secondaryText;
+const inventoryBorder = PveTheme.cardBorder;
 
 TextStyle inventoryText(
   double size, {
@@ -12,6 +13,7 @@ TextStyle inventoryText(
   FontWeight weight = FontWeight.w400,
   double? height,
   bool numeric = false,
+  double letterSpacing = 0,
 }) => TextStyle(
   fontFamily: numeric ? 'Inter' : 'Noto Sans SC',
   fontSize: size,
@@ -28,10 +30,21 @@ TextStyle inventoryText(
           : size == 14
           ? 20 / 14
           : size == 21
-          ? 30 / 21
-          : 36 / 25),
-  letterSpacing: 0,
+          ? 28 / 21
+          : 32 / 24),
+  letterSpacing: letterSpacing,
+  fontFeatures: numeric ? const [FontFeature.tabularFigures()] : null,
 );
+
+Color hostStatusDotColor(String? status) => switch (status) {
+  'connected' => PveTheme.onlineDot,
+  'reconnecting' || 'checking' => PveTheme.infoDot,
+  'authenticationRequired' => PveTheme.warnDot,
+  'networkUnavailable' ||
+  'certificateRequired' ||
+  'error' => PveTheme.offlineDot,
+  _ => PveTheme.hintText,
+};
 
 class InventoryConnectionLine extends StatelessWidget {
   const InventoryConnectionLine({
@@ -44,6 +57,7 @@ class InventoryConnectionLine extends StatelessWidget {
     this.lastUpdatedAt,
     this.statuses = const {},
     this.allLabel = '全部',
+    this.summaryText,
   });
   final Key menuKey;
   final String value;
@@ -53,6 +67,8 @@ class InventoryConnectionLine extends StatelessWidget {
   final DateTime? lastUpdatedAt;
   final Map<String, String> statuses;
   final String allLabel;
+  final String? summaryText;
+
   String get _updatedLabel {
     if (lastUpdatedAt == null) return '尚未更新';
     if (!online) return '上次数据 · 待确认';
@@ -77,83 +93,112 @@ class InventoryConnectionLine extends StatelessWidget {
                 child: _HostFilterChip(
                   label: entry.key == 'all' ? allLabel : entry.value,
                   selected: value == entry.key,
-                  color: entry.key == 'all'
-                      ? (online
-                            ? const Color(0xFF15936A)
-                            : const Color(0xFF9CA6BA))
-                      : _statusColor(statuses[entry.key]),
+                  dotColor: entry.key == 'all'
+                      ? null
+                      : hostStatusDotColor(statuses[entry.key]),
+                  spinning:
+                      statuses[entry.key] == 'reconnecting' ||
+                      statuses[entry.key] == 'checking',
                   onTap: () => onChanged(entry.key),
                 ),
               ),
           ],
         ),
       ),
-      const SizedBox(height: 6),
-      Align(
-        alignment: Alignment.centerRight,
-        child: Text(_updatedLabel, style: inventoryText(11)),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          if (summaryText != null)
+            Expanded(
+              child: Text(
+                summaryText!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: inventoryText(11, color: PveTheme.secondaryText),
+              ),
+            )
+          else
+            const Spacer(),
+          const SizedBox(width: 8),
+          Text(
+            _updatedLabel,
+            style: inventoryText(11, color: PveTheme.secondaryText),
+          ),
+        ],
       ),
     ],
   );
-
-  Color _statusColor(String? status) => switch (status) {
-    'connected' => const Color(0xFF15936A),
-    'reconnecting' || 'checking' => const Color(0xFF4263D8),
-    'authenticationRequired' => const Color(0xFFD98A16),
-    'networkUnavailable' ||
-    'certificateRequired' ||
-    'error' => const Color(0xFFD64545),
-    _ => const Color(0xFF9CA6BA),
-  };
 }
 
 class _HostFilterChip extends StatelessWidget {
   const _HostFilterChip({
     required this.label,
     required this.selected,
-    required this.color,
+    required this.dotColor,
     required this.onTap,
+    this.spinning = false,
   });
   final String label;
   final bool selected;
-  final Color color;
+  final Color? dotColor;
   final VoidCallback onTap;
+  final bool spinning;
+
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
     selected: selected,
     label: label,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 36),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFFE9EDFF) : Colors.white,
-          border: Border.all(
-            color: selected ? const Color(0xFFB8C4FF) : inventoryBorder,
+    child: Material(
+      color: selected ? PveTheme.textColor : Colors.white,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 34),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: selected ? PveTheme.textColor : PveTheme.cardBorder,
+            ),
+            borderRadius: BorderRadius.circular(999),
           ),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 7),
-            Text(
-              label,
-              style: inventoryText(
-                12,
-                color: selected ? const Color(0xFF3448C8) : inventoryInk,
-                weight: selected ? FontWeight.w600 : FontWeight.w500,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (dotColor != null) ...[
+                if (spinning)
+                  SizedBox.square(
+                    dimension: 8,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.5,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        selected ? Colors.white : dotColor!,
+                      ),
+                    ),
+                  )
+                else
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: inventoryText(
+                  12,
+                  color: selected ? Colors.white : PveTheme.bodyText,
+                  weight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
@@ -167,106 +212,277 @@ class InventoryOverview extends StatelessWidget {
     required this.total,
     required this.counts,
     this.unit = '台',
+    this.cpuUsage,
+    this.memoryUsage,
+    this.showMetrics = false,
   });
   final String title;
   final int total;
   final Map<String, int> counts;
   final String unit;
+  final double? cpuUsage;
+  final double? memoryUsage;
+  final bool showMetrics;
+
   @override
   Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 106),
-    padding: const EdgeInsets.all(20),
+    constraints: const BoxConstraints(minHeight: 108),
+    padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
-      color: const Color(0xFF3448C8),
-      borderRadius: BorderRadius.circular(18),
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [PveTheme.heroStart, PveTheme.heroEnd],
+      ),
+      borderRadius: BorderRadius.circular(20),
+      boxShadow: PveTheme.heroShadow,
     ),
-    child: Row(
-      children: [
-        Expanded(
-          child: Column(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stacked =
+              constraints.maxWidth < 250 ||
+              MediaQuery.textScalerOf(context).scale(1) > 1.35;
+          final totalBlock = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 title,
-                style: inventoryText(12, color: const Color(0xFFCDD5FF)),
+                maxLines: stacked ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: inventoryText(
+                  12,
+                  color: const Color(0xFFCBD5E1),
+                  weight: FontWeight.w500,
+                ),
               ),
-              const SizedBox(height: 5),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.end,
                 children: [
                   Text(
                     '$total',
                     style: inventoryText(
-                      36,
+                      34,
                       numeric: true,
-                      weight: FontWeight.w600,
+                      weight: FontWeight.w700,
                       color: Colors.white,
-                      height: 44 / 36,
+                      height: 38 / 34,
+                      letterSpacing: -0.8,
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    unit,
-                    style: inventoryText(12, color: const Color(0xFFCDD5FF)),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      unit,
+                      style: inventoryText(12, color: const Color(0xFFCBD5E1)),
+                    ),
                   ),
                 ],
               ),
             ],
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
+          );
+          Widget statRow(int i) => Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (var i = 0; i < counts.length; i++) ...[
-                if (i > 0) const SizedBox(height: 12),
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _breakdownDotColor(counts.keys.elementAt(i)),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                counts.keys.elementAt(i),
+                style: inventoryText(
+                  11.5,
+                  color: _breakdownTextColor(counts.keys.elementAt(i)),
+                ),
+              ),
+              const SizedBox(width: 7),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 20),
+                child: Text(
+                  '${counts.values.elementAt(i)}',
+                  textAlign: TextAlign.right,
+                  style: inventoryText(
+                    13,
+                    numeric: true,
+                    weight: FontWeight.w700,
+                    color: _breakdownValueColor(counts.keys.elementAt(i)),
+                    height: 16 / 13,
+                  ),
+                ),
+              ),
+            ],
+          );
+          final breakdown = stacked
+              ? Wrap(
+                  spacing: 14,
+                  runSpacing: 6,
+                  children: [for (var i = 0; i < counts.length; i++) statRow(i)],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (var i = 0; i < counts.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 5),
+                      statRow(i),
+                    ],
+                  ],
+                );
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (stacked) ...[
+                totalBlock,
+                const SizedBox(height: 12),
+                breakdown,
+              ] else
                 Row(
                   children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color:
-                            counts.keys.elementAt(i) == '运行中' ||
-                                counts.keys.elementAt(i) == '在线'
-                            ? const Color(0xFF8FE3BE)
-                            : const Color(0xFFBAC4FA),
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        counts.keys.elementAt(i),
-                        style: inventoryText(
-                          12,
-                          color: const Color(0xFFD9DFFF),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    Text(
-                      '${counts.values.elementAt(i)}',
-                      textAlign: TextAlign.right,
-                      style: inventoryText(
-                        17,
-                        numeric: true,
-                        weight: FontWeight.w600,
-                        color: Colors.white,
-                        height: 21 / 17,
-                      ),
-                    ),
+                    Expanded(child: totalBlock),
+                    const SizedBox(width: 12),
+                    breakdown,
                   ],
                 ),
+              if (showMetrics) ...[
+                const SizedBox(height: 14),
+                stacked
+                    ? Column(
+                        children: [
+                          _HeroMetricBar(
+                            label: '节点 CPU（在线）',
+                            value: cpuUsage,
+                            color: const Color(0xFF8CA2FF),
+                          ),
+                          const SizedBox(height: 10),
+                          _HeroMetricBar(
+                            label: '节点内存（在线）',
+                            value: memoryUsage,
+                            color: const Color(0xFF34D399),
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(
+                            child: _HeroMetricBar(
+                              label: '节点 CPU（在线）',
+                              value: cpuUsage,
+                              color: const Color(0xFF8CA2FF),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: _HeroMetricBar(
+                              label: '节点内存（在线）',
+                              value: memoryUsage,
+                              color: const Color(0xFF34D399),
+                            ),
+                          ),
+                        ],
+                      ),
               ],
             ],
+          );
+        },
+      ),
+  );
+
+  Color _breakdownDotColor(String key) => switch (key) {
+    '运行中' || '在线' => const Color(0xFF34D399),
+    '离线' => const Color(0xFFF87171),
+    '未知' || '待确认' || '已暂停' => const Color(0xFFFBBF24),
+    _ => const Color(0xFF94A3B8),
+  };
+
+  Color _breakdownTextColor(String key) => switch (key) {
+    '离线' => const Color(0xFFFECACA),
+    '未知' || '待确认' || '已暂停' => const Color(0xFFFDE68A),
+    '运行中' || '在线' => const Color(0xFFE2E8F0),
+    _ => const Color(0xFFCBD5E1),
+  };
+
+  Color _breakdownValueColor(String key) => switch (key) {
+    '离线' => const Color(0xFFFECACA),
+    '未知' || '待确认' || '已暂停' => const Color(0xFFFDE68A),
+    _ => Colors.white,
+  };
+}
+
+class _HeroMetricBar extends StatelessWidget {
+  const _HeroMetricBar({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+  final String label;
+  final double? value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = normalizedProgress(value);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: inventoryText(11, color: const Color(0xFFCBD5E1)),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              formatPercent(value),
+              style: inventoryText(
+                11,
+                numeric: true,
+                weight: FontWeight.w600,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: SizedBox(
+            height: 4,
+            child: LayoutBuilder(
+              builder: (context, constraints) => Stack(
+                children: [
+                  const Positioned.fill(
+                    child: ColoredBox(color: Color(0xFF334672)),
+                  ),
+                  SizedBox(
+                    width: constraints.maxWidth * (pct ?? 0),
+                    height: 4,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ],
-    ),
-  );
+    );
+  }
 }
 
 class InventoryFilterMenu extends StatelessWidget {
@@ -279,8 +495,8 @@ class InventoryFilterMenu extends StatelessWidget {
     this.icon = PveIconName.chevronDown,
     this.height = 36,
     this.textSize = 12,
-    this.color = const Color(0xFF64718A),
-    this.textWeight = FontWeight.w400,
+    this.color = PveTheme.secondaryText,
+    this.textWeight = FontWeight.w500,
   });
   final String label;
   final String value;
@@ -323,7 +539,7 @@ class InventoryFilterMenu extends StatelessWidget {
           ),
           if (icon != PveIconName.slidersHorizontal) ...[
             const SizedBox(width: 8),
-            PveIcon(icon, size: 15, color: const Color(0xFF64718A)),
+            PveIcon(icon, size: 15, color: PveTheme.secondaryText),
           ],
         ],
       ),
@@ -348,23 +564,25 @@ class InventoryTypeButton extends StatelessWidget {
     button: true,
     selected: selected,
     child: Material(
-      color: selected ? const Color(0xFFE8ECFF) : Colors.white,
-      borderRadius: BorderRadius.circular(9),
+      color: selected ? PveTheme.primarySoft : Colors.white,
+      borderRadius: BorderRadius.circular(10),
       child: InkWell(
         onTap: onPressed,
-        borderRadius: BorderRadius.circular(9),
-        child: SizedBox(
-          width: width,
-          height: 36,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          constraints: BoxConstraints(minWidth: width, minHeight: 34),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: selected ? null : Border.all(color: PveTheme.cardBorder),
+          ),
           child: Center(
             child: Text(
               label,
               style: inventoryText(
                 12,
-                color: selected
-                    ? const Color(0xFF3448C8)
-                    : const Color(0xFF64718A),
-                weight: selected ? FontWeight.w600 : FontWeight.w400,
+                color: selected ? PveTheme.primaryBlue : PveTheme.bodyText,
+                weight: selected ? FontWeight.w600 : FontWeight.w500,
               ),
             ),
           ),
@@ -391,22 +609,14 @@ class InventoryIcon extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(
-      color: secondary
-          ? const Color(0xFFE8F5F2)
-          : detail
-          ? const Color(0xFFE9EDFF)
-          : const Color(0xFFEDF0FF),
-      borderRadius: BorderRadius.circular(detail ? 14 : 10),
+      color: secondary ? PveTheme.tealSoft : PveTheme.primarySoft,
+      borderRadius: BorderRadius.circular(detail ? 16 : 11),
     ),
     child: Center(
       child: PveIcon(
         icon,
-        size: detail ? 24 : 19,
-        color: secondary
-            ? const Color(0xFF268673)
-            : detail
-            ? const Color(0xFF3448C8)
-            : const Color(0xFF4959CA),
+        size: detail ? 25 : 18,
+        color: secondary ? PveTheme.tealAccent : PveTheme.primaryBlue,
       ),
     ),
   );
@@ -430,18 +640,24 @@ class InventoryUsage extends StatelessWidget {
     children: [
       Row(
         children: [
-          Expanded(child: Text(label, style: inventoryText(11))),
+          Expanded(
+            child: Text(
+              label,
+              style: inventoryText(11, color: PveTheme.secondaryText),
+            ),
+          ),
           Text(
             value,
             style: inventoryText(
               11,
-              color: const Color(0xFF52607A),
-              weight: FontWeight.w500,
+              numeric: true,
+              color: PveTheme.bodyText,
+              weight: FontWeight.w600,
             ),
           ),
         ],
       ),
-      const SizedBox(height: 6),
+      const SizedBox(height: 5),
       InventoryTrack(progress: progress, secondary: secondary),
     ],
   );
@@ -459,26 +675,22 @@ class InventoryTrack extends StatelessWidget {
   final bool detail;
   @override
   Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(detail ? 3 : 2),
+    borderRadius: BorderRadius.circular(99),
     child: SizedBox(
-      height: detail ? 5 : 4,
+      height: detail ? 6 : 4,
       child: LayoutBuilder(
         builder: (context, constraints) => Stack(
           children: [
-            const Positioned.fill(child: ColoredBox(color: Color(0xFFEDF0F6))),
+            const Positioned.fill(child: ColoredBox(color: Color(0xFFE6ECF5))),
             SizedBox(
               width: constraints.maxWidth * (normalizedProgress(progress) ?? 0),
-              height: detail ? 5 : 4,
+              height: detail ? 6 : 4,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: secondary
-                      ? (detail
-                            ? const Color(0xFF46A392)
-                            : const Color(0xFF49A696))
-                      : (detail
-                            ? const Color(0xFF6778D5)
-                            : const Color(0xFF6878D9)),
-                  borderRadius: BorderRadius.circular(detail ? 3 : 2),
+                      ? const Color(0xFF0D9488)
+                      : const Color(0xFF4F63D8),
+                  borderRadius: BorderRadius.circular(99),
                 ),
               ),
             ),
@@ -494,7 +706,7 @@ class InventorySurface extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(18),
-    this.radius = 14,
+    this.radius = 16,
   });
   final Widget child;
   final EdgeInsets padding;
@@ -506,6 +718,7 @@ class InventorySurface extends StatelessWidget {
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(radius),
+      boxShadow: PveTheme.cardShadow,
     ),
     foregroundDecoration: BoxDecoration(
       borderRadius: BorderRadius.circular(radius),
@@ -531,37 +744,46 @@ class InventoryMetric extends StatelessWidget {
   final bool secondary;
   @override
   Widget build(BuildContext context) => InventorySurface(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.all(18),
+    radius: 18,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(label, style: inventoryText(12, color: const Color(0xFF68758C))),
-        const SizedBox(height: 9),
+        Text(
+          label,
+          style: inventoryText(
+            12,
+            color: PveTheme.secondaryText,
+            weight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 8),
         SizedBox(
-          height: 30,
+          height: 34,
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
               value,
               style: inventoryText(
-                25,
+                28,
                 numeric: true,
-                height: 30 / 25,
-                color: const Color(0xFF263450),
-                weight: FontWeight.w600,
+                height: 34 / 28,
+                color: PveTheme.textColor,
+                weight: FontWeight.w700,
+                letterSpacing: -0.5,
               ),
             ),
           ),
         ),
-        const SizedBox(height: 9),
+        const SizedBox(height: 8),
         Text(
           description,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: inventoryText(11),
+          style: inventoryText(11, color: PveTheme.secondaryText),
         ),
-        const SizedBox(height: 9),
+        const SizedBox(height: 10),
         InventoryTrack(progress: progress, secondary: secondary, detail: true),
       ],
     ),
@@ -580,16 +802,16 @@ class InventoryMetadataRow extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: inventoryText(12)),
+      Text(label, style: inventoryText(12.5, color: PveTheme.secondaryText)),
       const SizedBox(width: 20),
       Expanded(
         child: Text(
           value,
           textAlign: TextAlign.right,
           style: inventoryText(
-            12,
-            color: const Color(0xFF34415A),
-            weight: FontWeight.w500,
+            12.5,
+            color: PveTheme.textColor,
+            weight: FontWeight.w600,
           ),
         ),
       ),
@@ -616,18 +838,23 @@ class InventoryDetailHeading extends StatelessWidget {
           Tooltip(
             message: backLabel,
             child: Material(
-              color: Colors.transparent,
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(11),
               child: InkWell(
+                borderRadius: BorderRadius.circular(11),
                 onTap: onBack,
-                child: const SizedBox(
-                  width: 32,
-                  height: 44,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(color: PveTheme.cardBorder),
+                  ),
+                  child: const Center(
                     child: PveIcon(
                       PveIconName.arrowLeft,
-                      size: 21,
-                      color: Color(0xFF34415A),
+                      size: 18,
+                      color: PveTheme.textColor,
                     ),
                   ),
                 ),
@@ -636,7 +863,16 @@ class InventoryDetailHeading extends StatelessWidget {
           ),
           const SizedBox(width: 12),
         ],
-        Text(title, style: inventoryText(25, weight: FontWeight.w700)),
+        Expanded(
+          child: Text(
+            title,
+            style: inventoryText(
+              21,
+              weight: FontWeight.w700,
+              letterSpacing: -0.3,
+            ),
+          ),
+        ),
       ],
     ),
   );
@@ -662,29 +898,30 @@ class InventoryButtonContent extends StatelessWidget {
 }
 
 ButtonStyle inventoryPrimaryButtonStyle() => FilledButton.styleFrom(
-  backgroundColor: const Color(0xFF3448C8),
+  backgroundColor: PveTheme.textColor,
   foregroundColor: Colors.white,
-  disabledBackgroundColor: const Color(0xFFE7ECF5),
-  disabledForegroundColor: const Color(0xFF8A94A8),
-  minimumSize: const Size(0, 52),
-  padding: EdgeInsets.zero,
+  disabledBackgroundColor: const Color(0xFFE2E8F0),
+  disabledForegroundColor: PveTheme.hintText,
+  minimumSize: const Size(0, 50),
+  padding: const EdgeInsets.symmetric(horizontal: 16),
   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
   textStyle: inventoryText(14, weight: FontWeight.w600),
-  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
 );
+
 ButtonStyle inventorySecondaryButtonStyle({bool danger = false}) =>
     OutlinedButton.styleFrom(
       backgroundColor: Colors.white,
-      foregroundColor: danger
-          ? const Color(0xFFB42318)
-          : const Color(0xFF56647D),
-      disabledForegroundColor: const Color(0xFF9CA6BA),
+      foregroundColor: danger ? PveTheme.offlineText : PveTheme.bodyText,
+      disabledForegroundColor: const Color(0xFF94A3B8),
       minimumSize: const Size(0, 48),
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      side: const BorderSide(color: Color(0xFFDCE2EE)),
-      textStyle: inventoryText(13, weight: FontWeight.w500),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      side: BorderSide(
+        color: danger ? const Color(0xFFFECACA) : PveTheme.cardBorder,
+      ),
+      textStyle: inventoryText(13, weight: FontWeight.w600),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
     );
 
 double? normalizedProgress(double? value) =>
