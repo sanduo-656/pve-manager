@@ -89,6 +89,7 @@ class NodePowerTaskViewModel {
       .length;
 
   NodePowerTaskViewModel copyWith({
+    String? connectionName,
     NodePowerStage? stage,
     List<NodePowerGuestViewModel>? guests,
     List<String>? logs,
@@ -98,7 +99,7 @@ class NodePowerTaskViewModel {
     id: id,
     nodeId: nodeId,
     connectionId: connectionId,
-    connectionName: connectionName,
+    connectionName: connectionName ?? this.connectionName,
     nodeName: nodeName,
     action: action,
     stage: stage ?? this.stage,

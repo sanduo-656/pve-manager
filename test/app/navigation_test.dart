@@ -90,7 +90,7 @@ class _NavigationController extends AppController {
   PaneStateViewModel get resourcesPaneState => const PaneStateViewModel();
 
   @override
-  Future<void> refreshAll({bool showSpinner = true}) async {}
+  Future<void> refreshAll({bool showSpinner = true, bool resetClients = false}) async {}
 }
 
 class _Metadata implements ProfileMetadataStore {

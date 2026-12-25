@@ -19,6 +19,7 @@ class ConnectionForm extends StatefulWidget {
     this.statusIsError = false,
     this.title,
     this.showHeader = true,
+    this.isEditing = false,
   });
 
   final ConnectionFormValue? initialValue;
@@ -32,6 +33,7 @@ class ConnectionForm extends StatefulWidget {
   final bool statusIsError;
   final String? title;
   final bool showHeader;
+  final bool isEditing;
 
   @override
   State<ConnectionForm> createState() => _ConnectionFormState();
@@ -211,6 +213,26 @@ class _ConnectionFormState extends State<ConnectionForm> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _LabeledField(
+                            label: '主机名称（别名）',
+                            child: TextFormField(
+                              key: const ValueKey('connection-name-field'),
+                              controller: _nameController,
+                              enabled: !_busy,
+                              style: fieldStyle,
+                              textInputAction: TextInputAction.next,
+                              maxLength: 32,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.deny(
+                                  RegExp(r'[\x00-\x1F\x7F]'),
+                                ),
+                              ],
+                              decoration: _inputDecoration(
+                                hint: '例如：家里 NAS；留空使用服务器地址',
+                              ).copyWith(counterText: ''),
+                            ),
+                          ),
+                          const SizedBox(height: 22),
+                          _LabeledField(
                             label: '服务器地址',
                             child: TextFormField(
                               key: const ValueKey('connection-host-field'),
@@ -387,21 +409,6 @@ class _ConnectionFormState extends State<ConnectionForm> {
                                     ),
                                   ),
                                   const SizedBox(height: 22),
-                                  _LabeledField(
-                                    label: '连接名称',
-                                    child: TextFormField(
-                                      key: const ValueKey(
-                                        'connection-name-field',
-                                      ),
-                                      controller: _nameController,
-                                      enabled: !_busy,
-                                      style: fieldStyle,
-                                      textInputAction: TextInputAction.done,
-                                      decoration: _inputDecoration(
-                                        hint: '可选，默认使用服务器地址',
-                                      ),
-                                    ),
-                                  ),
                                   if (widget.onTest != null) ...[
                                     const SizedBox(height: 14),
                                     TextButton(
@@ -465,7 +472,15 @@ class _ConnectionFormState extends State<ConnectionForm> {
                           weight: FontWeight.w600,
                         ),
                       ),
-                      child: Text(widget.isSubmitting ? '正在登录…' : '登录'),
+                      child: Text(
+                        widget.isSubmitting
+                            ? '正在保存…'
+                            : !widget.isEditing
+                            ? '登录并保存'
+                            : widget.requirePassword
+                            ? '保存并重新登录'
+                            : '保存',
+                      ),
                     ),
                     const SizedBox(height: 14),
                     const _FormHint(),

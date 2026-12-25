@@ -17,6 +17,7 @@ class ConnectionsPane extends StatelessWidget {
     this.onDelete,
     this.onTest,
     this.onRelogin,
+    this.onRename,
   });
 
   final List<ConnectionViewModel> connections;
@@ -29,6 +30,7 @@ class ConnectionsPane extends StatelessWidget {
   final ConnectionAction? onDelete;
   final ConnectionAction? onTest;
   final ConnectionAction? onRelogin;
+  final ConnectionAction? onRename;
 
   @override
   Widget build(BuildContext context) {
@@ -129,6 +131,7 @@ class ConnectionsPane extends StatelessWidget {
                                 onDelete: onDelete,
                                 onTest: onTest,
                                 onRelogin: onRelogin,
+                                onRename: onRename,
                               ),
                             ),
                           ),
@@ -143,7 +146,7 @@ class ConnectionsPane extends StatelessWidget {
   }
 }
 
-enum _ConnectionMenuAction { test, relogin, edit, delete }
+enum _ConnectionMenuAction { test, relogin, edit, rename, delete }
 
 class _ConnectionItem extends StatelessWidget {
   const _ConnectionItem({
@@ -152,6 +155,7 @@ class _ConnectionItem extends StatelessWidget {
     required this.onDelete,
     required this.onTest,
     required this.onRelogin,
+    required this.onRename,
   });
 
   final ConnectionViewModel connection;
@@ -159,6 +163,7 @@ class _ConnectionItem extends StatelessWidget {
   final ConnectionAction? onDelete;
   final ConnectionAction? onTest;
   final ConnectionAction? onRelogin;
+  final ConnectionAction? onRename;
 
   @override
   Widget build(BuildContext context) {
@@ -287,6 +292,8 @@ class _ConnectionItem extends StatelessWidget {
                     onRelogin?.call(connection);
                   case _ConnectionMenuAction.edit:
                     onEdit?.call(connection);
+                  case _ConnectionMenuAction.rename:
+                    onRename?.call(connection);
                   case _ConnectionMenuAction.delete:
                     _confirmDelete(context);
                 }
@@ -319,6 +326,15 @@ class _ConnectionItem extends StatelessWidget {
                       contentPadding: EdgeInsets.zero,
                     ),
                   ),
+                if (onRename != null)
+                  const PopupMenuItem(
+                    value: _ConnectionMenuAction.rename,
+                    child: ListTile(
+                      leading: Icon(Icons.drive_file_rename_outline),
+                      title: Text('重命名'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
                 if (onDelete != null)
                   PopupMenuItem(
                     value: _ConnectionMenuAction.delete,
@@ -337,27 +353,6 @@ class _ConnectionItem extends StatelessWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('删除 ${connection.name}？'),
-        content: const Text('本机保存的连接配置和密码将被移除。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) await onDelete?.call(connection);
+    await onDelete?.call(connection);
   }
 }

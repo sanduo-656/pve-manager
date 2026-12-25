@@ -210,6 +210,7 @@ class _ConnectionEditorPageState extends State<ConnectionEditorPage> {
           backgroundColor: Colors.white,
           body: ConnectionForm(
             title: profile == null ? '登录 PVE' : '编辑连接',
+            isEditing: profile != null,
             onCancel: _cancel,
             initialValue: profile == null
                 ? ConnectionFormValue.defaults()

@@ -131,6 +131,11 @@ class ConnectionStatusBadge extends StatelessWidget {
       label: '检测中',
       color: Color(0xFF3448C8),
     ),
+    ConnectionStatus.reconnecting => const StatusBadge(
+      label: '重连中',
+      color: Color(0xFF3448C8),
+      backgroundColor: Color(0xFFE9EDFF),
+    ),
     ConnectionStatus.authenticationRequired => const StatusBadge(
       label: '需登录',
       color: Color(0xFFB54708),

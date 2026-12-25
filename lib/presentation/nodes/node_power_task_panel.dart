@@ -79,7 +79,7 @@ class NodePowerTaskBar extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '${task.nodeName} · ${task.action == NodePowerAction.shutdown ? '关机任务' : '重启任务'}',
+                      '${task.connectionName} · ${task.nodeName} · ${task.action == NodePowerAction.shutdown ? '关机任务' : '重启任务'}',
                       style: PveTheme.text(13, 19, weight: FontWeight.w600),
                     ),
                     Text(
@@ -98,7 +98,7 @@ class NodePowerTaskBar extends StatelessWidget {
                       PopupMenuItem(
                         value: item.id,
                         child: Text(
-                          '${item.nodeName} · ${nodePowerStageLabel(item)}',
+                          '${item.connectionName} · ${item.nodeName} · ${nodePowerStageLabel(item)}',
                         ),
                       ),
                   ],

@@ -61,7 +61,7 @@ void main() {
           expect(find.text('8006 · Linux PAM'), findsOneWidget);
           expect(
             find.byKey(const ValueKey('connection-name-field')),
-            findsNothing,
+            findsOneWidget,
           );
           expect(
             find.byKey(const ValueKey('save-connection-button')).hitTestable(),

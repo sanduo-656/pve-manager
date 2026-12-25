@@ -107,7 +107,7 @@ void main() {
 
       final saveButton = find.byKey(const ValueKey('save-connection-button'));
       expect(saveButton.hitTestable(), findsOneWidget);
-      expect(find.text('登录').hitTestable(), findsOneWidget);
+      expect(find.text('登录并保存').hitTestable(), findsOneWidget);
       final rect = tester.getRect(saveButton);
       expect(rect.top, greaterThan(0));
       expect(rect.bottom, lessThanOrEqualTo((2400 - 63) / pixelRatio));
@@ -247,12 +247,15 @@ void main() {
         expect(tester.getRect(field).height, closeTo(50, 0.1));
       }
       for (final fieldKey in [
-        'connection-name-field',
         'connection-port-field',
         'connection-realm-field',
       ]) {
         expect(find.byKey(ValueKey(fieldKey)), findsNothing);
       }
+      expect(
+        find.byKey(const ValueKey('connection-name-field')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('test-connection-button')),
         findsNothing,

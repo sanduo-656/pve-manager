@@ -24,6 +24,7 @@ enum NodePowerAction { shutdown, reboot }
 enum ConnectionStatus {
   connected,
   checking,
+  reconnecting,
   authenticationRequired,
   networkUnavailable,
   certificateRequired,
@@ -160,10 +161,15 @@ class ResourceViewModel {
 }
 
 class ConnectionOptionViewModel {
-  const ConnectionOptionViewModel({required this.id, required this.name});
+  const ConnectionOptionViewModel({
+    required this.id,
+    required this.name,
+    this.status = ConnectionStatus.unknown,
+  });
 
   final String id;
   final String name;
+  final ConnectionStatus status;
 }
 
 class ResourceFilterViewModel {

@@ -42,6 +42,8 @@ class InventoryConnectionLine extends StatelessWidget {
     required this.onChanged,
     required this.online,
     this.lastUpdatedAt,
+    this.statuses = const {},
+    this.allLabel = '全部',
   });
   final Key menuKey;
   final String value;
@@ -49,6 +51,8 @@ class InventoryConnectionLine extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final bool online;
   final DateTime? lastUpdatedAt;
+  final Map<String, String> statuses;
+  final String allLabel;
   String get _updatedLabel {
     if (lastUpdatedAt == null) return '尚未更新';
     if (!online) return '上次数据 · 待确认';
@@ -59,38 +63,99 @@ class InventoryConnectionLine extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 19,
-    child: Row(
-      children: [
-        Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: online ? const Color(0xFF15936A) : const Color(0xFF9CA6BA),
-          ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SingleChildScrollView(
+        key: menuKey,
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final entry in items.entries)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: _HostFilterChip(
+                  label: entry.key == 'all' ? allLabel : entry.value,
+                  selected: value == entry.key,
+                  color: entry.key == 'all'
+                      ? (online
+                            ? const Color(0xFF15936A)
+                            : const Color(0xFF9CA6BA))
+                      : _statusColor(statuses[entry.key]),
+                  onTap: () => onChanged(entry.key),
+                ),
+              ),
+          ],
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: InventoryFilterMenu(
-              key: menuKey,
-              label: '切换连接',
-              value: value,
-              items: items,
-              onChanged: onChanged,
-              height: 19,
-              textSize: 13,
-              color: const Color(0xFF34415B),
-              textWeight: FontWeight.w500,
+      ),
+      const SizedBox(height: 6),
+      Align(
+        alignment: Alignment.centerRight,
+        child: Text(_updatedLabel, style: inventoryText(11)),
+      ),
+    ],
+  );
+
+  Color _statusColor(String? status) => switch (status) {
+    'connected' => const Color(0xFF15936A),
+    'reconnecting' || 'checking' => const Color(0xFF4263D8),
+    'authenticationRequired' => const Color(0xFFD98A16),
+    'networkUnavailable' ||
+    'certificateRequired' ||
+    'error' => const Color(0xFFD64545),
+    _ => const Color(0xFF9CA6BA),
+  };
+}
+
+class _HostFilterChip extends StatelessWidget {
+  const _HostFilterChip({
+    required this.label,
+    required this.selected,
+    required this.color,
+    required this.onTap,
+  });
+  final String label;
+  final bool selected;
+  final Color color;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    label: label,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 36),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFE9EDFF) : Colors.white,
+          border: Border.all(
+            color: selected ? const Color(0xFFB8C4FF) : inventoryBorder,
+          ),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
-          ),
+            const SizedBox(width: 7),
+            Text(
+              label,
+              style: inventoryText(
+                12,
+                color: selected ? const Color(0xFF3448C8) : inventoryInk,
+                weight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: 8),
-        Text(_updatedLabel, style: inventoryText(11)),
-      ],
+      ),
     ),
   );
 }
