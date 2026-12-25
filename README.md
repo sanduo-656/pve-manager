@@ -4,11 +4,11 @@
 
 在 Android 手机和平板上查看 Proxmox VE 资源、管理虚拟机与容器，并了解宿主机的资源使用情况。
 
-PVE 管家是面向 Proxmox VE 8/9 的第三方客户端，提供中文界面、多连接管理、资源电源操作和 PVE 自带的远程控制台。最新版本为 **0.5.2+10**，适用于 **Android 7.0 及以上**，同一 APK 自动适配手机和 Pad。
+PVE 管家是面向 Proxmox VE 8/9 的第三方客户端，提供中文界面、多连接管理、资源电源操作和 PVE 自带的远程控制台。最新版本为 **0.6.0+11**，适用于 **Android 7.0 及以上**，同一 APK 自动适配手机和 Pad。
 
 **无需 Google Play 服务（GMS）或 Google 账号，下载 APK 即可安装。** 远程控制台仍需设备提供可用的 Android 系统 WebView；管理和监控需要设备能够通过网络访问 PVE。
 
-[下载安装包](https://github.com/sanduo-656/pve-manager/releases/latest) · [本版更新](docs/release-v0.5.2.md) · [介绍文字稿](docs/project-introduction.md) · [PVE 账号与权限配置](docs/pve_setup.md)
+[下载安装包](https://github.com/sanduo-656/pve-manager/releases/latest) · [本版更新](docs/release-v0.6.0.md) · [介绍文字稿](docs/project-introduction.md) · [PVE 账号与权限配置](docs/pve_setup.md)
 
 ## 手机与 Pad 自动适配
 
@@ -66,7 +66,7 @@ Pad 自动使用横屏、左侧导航及列表／详情双栏；分屏窗口变�
 
 ## 下载与使用
 
-从 [GitHub Releases 最新版](https://github.com/sanduo-656/pve-manager/releases/latest) 的 **Assets** 下载 `PVE-Manager-0.5.2+10-release.apk`，同时下载 `SHA256SUMS.txt` 可核对安装包。当前包约 65.2 MiB，包含 arm64-v8a、armeabi-v7a 和 x86_64。
+从 [GitHub Releases 最新版](https://github.com/sanduo-656/pve-manager/releases/latest) 下载最新 APK，同时下载 `SHA256SUMS.txt` 可核对安装包（当前 Release 页面最新构建为 `0.5.2+10`，`0.6.0+11` 源码更新说明见 [本版更新](docs/release-v0.6.0.md)）。安装包包含 arm64-v8a、armeabi-v7a 和 x86_64。
 
 直接安装 APK，无需 Google Play 商店、Google Play 服务（GMS）或 Google 账号。远程控制台依赖 Android 系统 WebView，需保持其可用。应用通过 HTTPS 连接 PVE；手机需要处于可访问服务器的局域网、VPN 或其他已配置网络中。
 

@@ -218,27 +218,14 @@ class _TabletNavigation extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 18),
         child: Column(
           children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [PveTheme.heroStart, PveTheme.primaryBlue],
-                ),
-                borderRadius: BorderRadius.circular(13),
-              ),
-              alignment: Alignment.center,
-              child: const Text(
-                'PV',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                  letterSpacing: 0.4,
-                ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.asset(
+                'assets/branding/pve-manager-icon-mark.png',
+                width: 42,
+                height: 42,
+                fit: BoxFit.cover,
+                excludeFromSemantics: true,
               ),
             ),
             const SizedBox(height: 22),
