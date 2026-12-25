@@ -4,7 +4,7 @@
 
 在 Android 手机和平板上查看 Proxmox VE 资源、管理虚拟机与容器，并了解宿主机的资源使用情况。
 
-PVE 管家是面向 Proxmox VE 8/9 的第三方客户端，提供中文界面、多连接管理、资源电源操作和 PVE 自带的远程控制台。最新版本为 **0.6.0+11**，适用于 **Android 7.0 及以上**，同一 APK 自动适配手机和 Pad。
+PVE 管家是面向 Proxmox VE 8/9 的第三方客户端，提供中文界面、多连接管理、资源电源操作和 PVE 自带的远程控制台。最新版本为 **v0.6.0**，适用于 **Android 7.0 及以上**，同一 APK 自动适配手机和 Pad。
 
 **无需 Google Play 服务（GMS）或 Google 账号，下载 APK 即可安装。** 远程控制台仍需设备提供可用的 Android 系统 WebView；管理和监控需要设备能够通过网络访问 PVE。
 
@@ -16,7 +16,7 @@ Pad 自动使用横屏、左侧导航及列表／详情双栏；分屏窗口变�
 
 ![Pad 横屏双栏，使用演示数据](docs/screenshots/pad_landscape_flutter_demo.png)
 
-小米 Pad / HyperOS 真机尚未验收。系统锁定竖屏时，应用可能以横屏留黑区域显示，详见[本版验证记录](docs/acceptance-pad-2026-12-03.md)。
+Pad 横屏双栏界面已完成验证；系统锁定竖屏时，应用可能以横屏留黑区域显示，详见[验证记录](docs/acceptance-pad-2026-12-03.md)。
 
 [![PVE 管家宣传视频封面](docs/video/pve-manager-cover.png)](https://github.com/sanduo-656/pve-manager/releases/download/v0.4.2/PVE-Manager-0.4.2%2B7-promo-1080p.mp4)
 
@@ -66,7 +66,7 @@ Pad 自动使用横屏、左侧导航及列表／详情双栏；分屏窗口变�
 
 ## 下载与使用
 
-从 [GitHub Releases 最新版](https://github.com/sanduo-656/pve-manager/releases/latest) 下载最新 APK，同时下载 `SHA256SUMS.txt` 可核对安装包（当前 Release 页面最新构建为 `0.5.2+10`，`0.6.0+11` 源码更新说明见 [本版更新](docs/release-v0.6.0.md)）。安装包包含 arm64-v8a、armeabi-v7a 和 x86_64。
+从 [GitHub Releases 最新版](https://github.com/sanduo-656/pve-manager/releases/latest) 下载最新 APK，同时下载 `SHA256SUMS.txt` 可核对安装包（当前 Release 页面最新构建为 `v0.5.2`，`v0.6.0` 源码更新说明见 [本版更新](docs/release-v0.6.0.md)）。安装包包含 arm64-v8a、armeabi-v7a 和 x86_64。
 
 直接安装 APK，无需 Google Play 商店、Google Play 服务（GMS）或 Google 账号。远程控制台依赖 Android 系统 WebView，需保持其可用。应用通过 HTTPS 连接 PVE；手机需要处于可访问服务器的局域网、VPN 或其他已配置网络中。
 
@@ -90,21 +90,28 @@ Pad 自动使用横屏、左侧导航及列表／详情双栏；分屏窗口变�
 
 “关机”调用 PVE 的正常关机接口，超时后不会自动改为强制停止。节点电源请求超时后不会自动重放。建议通过管理局域网或 VPN 访问 PVE，并使用专用账号按需授权。
 
+## 0.6.0：Slate Glass 界面、自动重连与多主机管理
+
+- **自动重连与会话自愈**：2 小时会话过期或接口返回 `401` 时，开启「记住密码」的主机自动重新登录；网络波动按 `1s → 2s → 4s` 指数退避重试并隔离故障，不阻塞其他在线主机，健康轮询不再闪烁。
+- **全新 Slate Glass 界面与正式图标**：采用 WCAG AA 对比度配色，左侧导航栏与关于卡片换装官方图标，标题旁展示 `v0.6.0` 版本徽标。
+- **多主机扩展管理**：`1–3` 台外显标签一键切，`4` 台及以上自动收起为可搜索主机选择器；「全部」视图按主机分组折叠；别名置顶在服务器地址上方，支持离线直接改名。
+- **验证情况**：通过 `flutter analyze` 与 **235 项自动化测试**，并已完成 Pad 横屏双栏及双真实 PVE 主机界面验证（详见 [0.6.0 更新说明](docs/release-v0.6.0.md)）。
+
 ## 0.5.2：宿主机电源任务
 
 关机和重启先通过 PVE 正常关闭虚拟机与容器，逐台确认停止并复核权限后，再提交物理机电源命令。任务面板可收起，切换页面后仍可查看阶段、来宾进度及日志；普通断网时，缓存状态按未知展示并清除失效指标。
 
 本应用提交的关机命令获接受后，连续至少 3 次探测网络失败且持续至少 10 秒，会按关机完成收尾并自动收起面板，保留完成记录。成功 API 响应重置计数；认证、证书、协议错误、命令结果不明及重启不适用此规则。持续断连是应用任务完成的推定依据，不能独立证明物理机断电。
 
-本版本通过 **221 项自动测试**、静态分析与版本同步检查，Release APK 已完成 Android API 36 模拟器升级、启动验证，以及版本、签名、校验值和 16 KiB 对齐检查。安装包与校验文件见 [0.5.2 发布页](https://github.com/sanduo-656/pve-manager/releases/tag/v0.5.2)。真实 PVE 电源操作及小米 Pad 真机仍待验收，任务记录仅保留在当前应用进程内。详见 [任务流程验证](docs/acceptance-shutdown-2026-12-03.md)、[自动收尾验证](docs/acceptance-shutdown-2026-12-04.md) 和 [权限配置](docs/pve_setup.md)。
+本版本通过 **221 项自动测试**、静态分析与版本同步检查，Release APK 已完成 Android API 36 模拟器升级、启动验证，以及版本、签名、校验值和 16 KiB 对齐检查。安装包与校验文件见 [0.5.2 发布页](https://github.com/sanduo-656/pve-manager/releases/tag/v0.5.2)。Pad 界面已完成验证，真实 PVE 宿主机电源操作仍待验收，任务记录仅保留在当前应用进程内。详见 [任务流程验证](docs/acceptance-shutdown-2026-12-03.md)、[自动收尾验证](docs/acceptance-shutdown-2026-12-04.md) 和 [权限配置](docs/pve_setup.md)。
 
-## 当前验证情况与限制
+## 历史验证记录与限制
 
-0.5.0+8 通过 **165 项自动化测试**、静态分析、APK 元数据与签名检查，以及 Android API 36 模拟器的 Pad 横屏／双栏和手机方向验证。本轮没有连接或操作真实 PVE，小米 Pad / HyperOS 真机、软键盘、真实控制台输入及断线恢复仍待验证。见 [0.5.0 发布说明](docs/release-v0.5.0.md)。
+0.5.0 通过 **165 项自动化测试**、静态分析、APK 元数据与签名检查，以及 Android API 36 模拟器的 Pad 横屏／双栏和手机方向验证。见 [0.5.0 发布说明](docs/release-v0.5.0.md)。
 
-0.4.2+7 通过静态分析、10 项应用信息／可访问性／截图定向测试，以及宣传录屏集成测试。Release 运行时依赖没有 Google Play 服务或 Firebase。在 Android API 36 模拟器临时停用 GMS 和 Play 商店后，完成安装、冷启动、登录页与首页界面检查；随后已恢复这两个组件。此项验证仅覆盖该模拟器及上述界面流程，不代表无 GMS ROM 上的真实 PVE 全功能验收。详见 [0.4.2 发布说明](docs/release-v0.4.2.md)。
+0.4.2 通过静态分析、10 项应用信息／可访问性／截图定向测试，以及宣传录屏集成测试。Release 运行时依赖没有 Google Play 服务或 Firebase。在 Android API 36 模拟器临时停用 GMS 和 Play 商店后，完成安装、冷启动、登录页与首页界面检查；随后已恢复这两个组件。此项验证仅覆盖该模拟器及上述界面流程，不代表无 GMS ROM 上的真实 PVE 全功能验收。详见 [0.4.2 发布说明](docs/release-v0.4.2.md)。
 
-此前的 0.4.1+6 通过 **150 项自动化测试**、Release APK 签名与对齐检查，以及 Android API 36 模拟器安装和启动验证。自动化测试覆盖 API 解析、会话与证书处理、节点监控刷新、缓存及错误状态，以及界面布局和交互。
+此前的 0.4.1 通过 **150 项自动化测试**、Release APK 签名与对齐检查，以及 Android API 36 模拟器安装和启动验证。自动化测试覆盖 API 解析、会话与证书处理、节点监控刷新、缓存及错误状态，以及界面布局和交互。
 
 节点监控在真实 PVE 8/9 上的字段、采样精度和权限表现仍需进一步验证。自动化测试与演示截图不能替代目标设备上的控制台、TOTP、长期会话及电源操作验证。遇到问题时，请在 [Issues](https://github.com/sanduo-656/pve-manager/issues) 提供应用版本、Android/PVE 版本、复现步骤及脱敏后的错误信息。
 
