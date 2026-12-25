@@ -264,6 +264,61 @@ class NodeFilterViewModel {
   }
 }
 
+enum HostErrorKind { authentication, certificate, network, other }
+
+class HostViewModel {
+  const HostViewModel({
+    required this.id,
+    required this.alias,
+    required this.endpoint,
+    required this.status,
+    required this.lastSuccess,
+    required this.isStale,
+  });
+  final String id;
+  final String alias;
+  final String endpoint;
+  final ConnectionStatus status;
+  final HostSnapshot? lastSuccess;
+  final bool isStale;
+  DateTime? get lastUpdatedAt => lastSuccess?.updatedAt;
+  HostSnapshot? get live => isStale ? null : lastSuccess;
+  HostErrorKind? get errorKind => switch (status) {
+    ConnectionStatus.authenticationRequired => HostErrorKind.authentication,
+    ConnectionStatus.certificateRequired => HostErrorKind.certificate,
+    ConnectionStatus.networkUnavailable => HostErrorKind.network,
+    ConnectionStatus.error => HostErrorKind.other,
+    _ => null,
+  };
+}
+
+/// One successful refresh of nodes, guests and permissions. Counts include
+/// offline nodes and all returned QEMU/LXC entries (including templates).
+/// CPU is core-weighted over online nodes. Memory is summed over those same
+/// nodes. A missing sample invalidates only its metric, never implies zero.
+class HostSnapshot {
+  const HostSnapshot({
+    required this.updatedAt,
+    required this.nodeCount,
+    required this.onlineNodeCount,
+    required this.resourceCount,
+    required this.cpuUsage,
+    required this.memoryBytes,
+    required this.maxMemoryBytes,
+  });
+  final DateTime updatedAt;
+  final int nodeCount;
+  final int onlineNodeCount;
+  final int resourceCount;
+  final double? cpuUsage;
+  final int? memoryBytes;
+  final int? maxMemoryBytes;
+  double? get memoryUsage =>
+      memoryBytes == null || maxMemoryBytes == null || maxMemoryBytes! <= 0
+      ? null
+      : memoryBytes! / maxMemoryBytes!;
+}
+
 class ConnectionViewModel {
   const ConnectionViewModel({
     required this.id,

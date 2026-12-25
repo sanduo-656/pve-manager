@@ -8,6 +8,8 @@ class PveNode {
     required this.name,
     required this.status,
     required this.cpuUsage,
+    this.hasCpuSample = true,
+    this.hasMemorySample = true,
     required this.maxCpu,
     required this.memoryBytes,
     required this.maxMemoryBytes,
@@ -20,6 +22,8 @@ class PveNode {
   final String name;
   final PveNodeStatus status;
   final double cpuUsage;
+  final bool hasCpuSample;
+  final bool hasMemorySample;
   final int maxCpu;
   final int memoryBytes;
   final int maxMemoryBytes;
@@ -48,6 +52,8 @@ class PveNode {
         _ => PveNodeStatus.unknown,
       },
       cpuUsage: _double(json['cpu']),
+      hasCpuSample: double.tryParse(json['cpu'].toString())?.isFinite == true,
+      hasMemorySample: (int.tryParse(json['mem'].toString()) ?? -1) >= 0,
       maxCpu: _integer(json['maxcpu']),
       memoryBytes: _integer(json['mem']),
       maxMemoryBytes: _integer(json['maxmem']),

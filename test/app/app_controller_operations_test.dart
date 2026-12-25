@@ -24,6 +24,141 @@ void main() {
   tearDown(() => harness.controller.dispose());
 
   test(
+    'host metrics distinguish missing data and weight online nodes',
+    () async {
+      final c = harness.controller;
+      final first = c.hostViewModels.single.live!;
+      expect(first.cpuUsage, isNull);
+      expect(first.memoryUsage, isNull);
+      harness.clockOffset = const Duration(seconds: 46);
+      expect(c.hostViewModels.single.live, isNull);
+      harness.nodeRows = [
+        {
+          'node': 'a',
+          'status': 'online',
+          'cpu': 0.25,
+          'maxcpu': 2,
+          'mem': 10,
+          'maxmem': 100,
+        },
+        {
+          'node': 'b',
+          'status': 'online',
+          'cpu': 0.75,
+          'maxcpu': 6,
+          'mem': 90,
+          'maxmem': 300,
+        },
+        {'node': 'c', 'status': 'offline'},
+      ];
+      await c.refreshAll();
+      final sample = c.hostViewModels.single.live!;
+      expect(sample.nodeCount, 3);
+      expect(sample.onlineNodeCount, 2);
+      expect(sample.resourceCount, 1);
+      expect(sample.cpuUsage, 0.625);
+      expect(sample.memoryBytes, 100);
+      expect(sample.maxMemoryBytes, 400);
+      expect(sample.memoryUsage, 0.25);
+      harness.nodeRows!.first.remove('cpu');
+      await c.refreshAll();
+      expect(c.hostViewModels.single.live!.cpuUsage, isNull);
+      expect(c.hostViewModels.single.live!.memoryUsage, 0.25);
+    },
+  );
+
+  test(
+    'blocked host keeps cache while peer refreshes and filters track stable IDs',
+    () async {
+      final c = harness.controller;
+      final id = harness.profile.id;
+      final prior = c.hostViewModels.single.live;
+      expect(
+        await c.beginConnection(
+          _connectionValue(
+            username: 'other',
+            password: 'fixture',
+            host: 'peer.test',
+            name: 'Peer',
+          ),
+        ),
+        isA<ConnectionFlowSucceeded>(),
+      );
+      expect(await c.renameConnection(id, '  pEER '), isNotNull);
+      final peer = c.hostViewModels.singleWhere((h) => h.id != id);
+      final gate = harness.resourceFetchGate = Completer<void>();
+      final ready = Completer<void>();
+      c.addListener(() {
+        final current = c.hostViewModels.singleWhere((h) => h.id == peer.id);
+        if (!ready.isCompleted &&
+            current.live != null &&
+            current.live != peer.live) {
+          ready.complete();
+        }
+      });
+      final refresh = c.refreshAll();
+      await ready.future.timeout(const Duration(seconds: 3));
+      final blocked = c.hostViewModels.singleWhere((h) => h.id == id);
+      expect(blocked.status, ConnectionStatus.reconnecting);
+      expect(blocked.live, isNull);
+      expect(blocked.lastSuccess, same(prior));
+      gate.complete();
+      await refresh;
+      expect(c.hostViewModels.singleWhere((h) => h.id == id).live, isNotNull);
+      c.setNodeFilter(NodeFilterViewModel(connectionId: id));
+      expect(c.resourceFilter.connectionId, id);
+      c.setResourceFilter(ResourceFilterViewModel(connectionId: peer.id));
+      expect(c.nodeFilter.connectionId, peer.id);
+    },
+  );
+
+  test(
+    'network backoff retains stale host data through offline rename',
+    () async {
+      final c = harness.controller;
+      final old = c.hostViewModels.single;
+      harness.networkUnavailable = true;
+      await c.refreshAll();
+      expect(
+        harness.delays,
+        containsAllInOrder([
+          const Duration(seconds: 1),
+          const Duration(seconds: 2),
+        ]),
+      );
+      await c.renameConnection(old.id, 'New alias');
+      final host = c.hostViewModels.single;
+      expect(host.alias, 'New alias');
+      expect(host.id, old.id);
+      expect(host.endpoint, old.endpoint);
+      expect(host.errorKind, HostErrorKind.network);
+      expect(host.live, isNull);
+      expect(host.lastSuccess, same(old.lastSuccess));
+      expect(host.lastUpdatedAt, old.lastUpdatedAt);
+    },
+  );
+
+  test('expired ticket rejected on renewal falls back to one login', () async {
+    harness.clockOffset = const Duration(hours: 3);
+    harness.rejectRenewal = true;
+    final before = harness.loginRequests.length;
+    await harness.controller.refreshAll();
+    expect(harness.loginRequests.length, before + 2);
+    expect(harness.controller.hostViewModels.single.live, isNotNull);
+  });
+
+  test('persistent read 401 allows one password login per refresh', () async {
+    harness.rejectReads = true;
+    final before = harness.loginRequests.length;
+    await harness.controller.refreshAll();
+    expect(harness.loginRequests.length, before + 1);
+    expect(
+      harness.controller.hostViewModels.single.errorKind,
+      HostErrorKind.authentication,
+    );
+  });
+
+  test(
     'offline metadata rename preserves saved password and session without network login',
     () async {
       final loginCount = harness.loginRequests.length;
@@ -285,6 +420,11 @@ void main() {
         NodePowerAction.reboot,
       );
       await harness.nodeTransitionStarted[harness.profile.host]!.future;
+      await harness.controller.renameConnection(harness.profile.id, 'Renamed');
+      expect(
+        harness.controller.nodePowerTasks.single.connectionName,
+        'Renamed',
+      );
       expect(
         await harness.controller.beginConnection(
           _connectionValue(
@@ -486,9 +626,10 @@ ConnectionFormValue _connectionValue({
   required String username,
   required String password,
   String host = 'pve.example.test',
+  String name = 'Lab',
   bool rememberPassword = false,
 }) => ConnectionFormValue(
-  name: 'Lab',
+  name: name,
   host: host,
   port: 8006,
   username: username,
@@ -516,6 +657,11 @@ class _ControllerHarness {
   bool allowConsole = true;
   bool networkUnavailable = false;
   bool unauthorized = false;
+  bool rejectReads = false;
+  bool rejectRenewal = false;
+  Duration clockOffset = Duration.zero;
+  List<Map<String, Object?>>? nodeRows;
+  final delays = <Duration>[];
   Completer<void>? resourceFetchGate;
   final resourceFetchStarted = Completer<void>();
   final powerRequests = <http.Request>[];
@@ -532,6 +678,10 @@ class _ControllerHarness {
     await store.saveProfile(profile);
     await store.writePassword(profile, 'offline-fixture-password');
     controller = AppController(
+      now: () => DateTime.now().add(clockOffset),
+      operationDelay: (delay) async {
+        delays.add(delay);
+      },
       store: store,
       clientFactory: (profile, pin) => _FixtureApiClient(
         profile: profile,
@@ -551,11 +701,18 @@ class _ControllerHarness {
   Future<http.Response> _respond(http.Request request) async {
     if (networkUnavailable) throw const SocketException('offline fixture');
     if (unauthorized) return http.Response('<html>expired ticket</html>', 401);
+    if (rejectReads && request.method == 'GET') {
+      return http.Response('expired', 401);
+    }
     final path = request.url.path;
     if (path == '/api2/json/access/ticket') {
       loginRequests.add(request);
       final form = Uri.splitQueryString(request.body);
       final password = form['password'];
+      if (rejectRenewal && password!.startsWith('PVE:')) {
+        clockOffset = Duration.zero;
+        return http.Response('expired', 401);
+      }
       if (loginGates[password] case final gate?) {
         loginStarted[password]!.complete();
         await gate.future;
@@ -582,6 +739,7 @@ class _ControllerHarness {
     }
     if (path == '/api2/json/cluster/resources') {
       if (request.url.queryParameters['type'] == 'node') {
+        if (nodeRows != null) return _response(nodeRows!);
         return _response(<Object?>[
           <String, Object?>{
             'type': 'node',
@@ -590,7 +748,8 @@ class _ControllerHarness {
           },
         ]);
       }
-      if (resourceFetchGate case final gate?) {
+      if (resourceFetchGate case final gate?
+          when request.url.host != 'peer.test') {
         if (!resourceFetchStarted.isCompleted) resourceFetchStarted.complete();
         await gate.future;
       }

@@ -282,6 +282,69 @@ class AppController extends ChangeNotifier {
       })
       .toList(growable: false);
 
+  final Map<String, HostSnapshot> _hostSnapshots = {};
+
+  /// In-memory only. Rename retains the snapshot, removal or authority/account
+  /// replacement clears it. Re-read on controller notifications. After three
+  /// polling intervals, failed reads or disconnection only lastSuccess remains.
+  List<HostViewModel> get hostViewModels => connectionViewModels
+      .map((connection) {
+        final id = connection.id;
+        final sample = _hostSnapshots[id];
+        return HostViewModel(
+          id: id,
+          alias: connection.name,
+          endpoint: connection.endpoint,
+          status: connection.status,
+          lastSuccess: sample,
+          isStale:
+              sample == null ||
+              connection.status != ConnectionStatus.connected ||
+              _nodeRefreshErrors.contains(id) ||
+              _resourceRefreshErrors.contains(id) ||
+              _now().difference(sample.updatedAt) >=
+                  const Duration(seconds: 45),
+        );
+      })
+      .toList(growable: false);
+
+  HostSnapshot _summarizeHost(
+    List<PveNode> nodes,
+    List<PveResource> resources,
+  ) {
+    var online = 0, cores = 0, used = 0, capacity = 0;
+    var busy = 0.0;
+    var validCpu = true, validMemory = true;
+    for (final node in nodes.where((n) => n.isOnline)) {
+      online++;
+      validCpu =
+          validCpu &&
+          node.hasCpuSample &&
+          node.maxCpu > 0 &&
+          node.cpuUsage >= 0 &&
+          node.cpuUsage <= 1;
+      validMemory =
+          validMemory &&
+          node.hasMemorySample &&
+          node.maxMemoryBytes > 0 &&
+          node.memoryBytes >= 0 &&
+          node.memoryBytes <= node.maxMemoryBytes;
+      cores += node.maxCpu;
+      busy += node.maxCpu * node.cpuUsage;
+      used += node.memoryBytes;
+      capacity += node.maxMemoryBytes;
+    }
+    return HostSnapshot(
+      updatedAt: _now(),
+      nodeCount: nodes.length,
+      onlineNodeCount: online,
+      resourceCount: resources.length,
+      cpuUsage: validCpu && cores > 0 ? busy / cores : null,
+      memoryBytes: validMemory && online > 0 ? used : null,
+      maxMemoryBytes: validMemory && online > 0 ? capacity : null,
+    );
+  }
+
   List<ResourceViewModel> get resourceViewModels {
     final result = <ResourceViewModel>[];
     for (final profile in _profiles) {
@@ -611,6 +674,7 @@ class AppController extends ChangeNotifier {
   }
 
   void _clearConnectionOperations(String connectionId) {
+    _hostSnapshots.remove(connectionId);
     final prefix = '$connectionId:';
     _resourceActions.removeWhere((key, _) => key.startsWith(prefix));
     _nodeActions.removeWhere((key, _) => key.startsWith(prefix));
@@ -1784,13 +1848,25 @@ class AppController extends ChangeNotifier {
         }
       }
 
+      late List<PveResource> guests;
+      late List<PveNode> nodes;
       final activeSession = session;
       await Future.wait<void>([
         readPart(() async {
-          await _sampleResources(profile, client, generation, activeSession);
+          guests = await _sampleResources(
+            profile,
+            client,
+            generation,
+            activeSession,
+          );
         }),
         readPart(() async {
-          await _sampleNodes(profile, client, generation, activeSession);
+          nodes = await _sampleNodes(
+            profile,
+            client,
+            generation,
+            activeSession,
+          );
         }),
         readPart(() async {
           final permissions = await client.fetchPermissions(activeSession);
@@ -1815,6 +1891,7 @@ class AppController extends ChangeNotifier {
         _recordConnectionError(profile, error);
         return;
       }
+      _hostSnapshots[profile.id] = _summarizeHost(nodes, guests);
       _connectionStatuses[profile.id] = ConnectionStatus.connected;
       _connectionDetails[profile.id] = '已连接';
       _certificateErrors.remove(profile.id);
