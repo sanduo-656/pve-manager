@@ -201,7 +201,7 @@ void main() {
           ],
           onAdd: () {},
           onRelogin: (c) => reconnectedId = c.id,
-          versionText: 'PVE 管家 v0.5.2 (build 10)',
+          versionText: 'PVE 管家 v0.6.0',
         ),
       ),
     );
@@ -219,7 +219,7 @@ void main() {
     expect(reconnectedId, 'h2');
 
     expect(find.byKey(const ValueKey('about-version-text')), findsOneWidget);
-    expect(find.text('PVE 管家 v0.5.2 (build 10)'), findsOneWidget);
+    expect(find.text('PVE 管家 v0.6.0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

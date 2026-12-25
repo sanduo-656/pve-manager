@@ -515,7 +515,7 @@ class _ConnectionsPage extends StatelessWidget {
       connections: controller.connectionViewModels,
       state: controller.connectionsPaneState,
       partialErrors: controller.partialErrors,
-      versionText: '${AppInfo.name} v${AppInfo.version} (build ${AppInfo.buildNumber})',
+      versionText: '${AppInfo.name} v${AppInfo.version}',
       onAdd: () => context.push('/connection/new'),
       onStateAction: () => context.push('/connection/new'),
       onRetryPartialErrors: controller.refreshAll,
