@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../features/nodes/domain/pve_node_metrics.dart';
 import 'node_monitoring_pane.dart';
 import 'node_monitoring_state.dart';
+import '../theme/pve_theme.dart';
 import '../widgets/inventory_widgets.dart';
 import '../widgets/pve_icon.dart';
 import '../view_models.dart';
@@ -53,15 +54,64 @@ class NodeDetailPane extends StatelessWidget {
                 backLabel: '返回节点列表',
                 onBack: onBack,
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: PveTheme.cardBorder),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            color: PveTheme.primaryBlue,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          current.connectionName,
+                          style: inventoryText(
+                            11.5,
+                            weight: FontWeight.w600,
+                            color: PveTheme.bodyText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    '/  ${current.name}',
+                    style: inventoryText(
+                      12,
+                      numeric: true,
+                      color: PveTheme.secondaryText,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   const InventoryIcon(
                     icon: PveIconName.server,
-                    size: 50,
+                    size: 54,
                     detail: true,
                   ),
-                  const SizedBox(width: 13),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -70,37 +120,36 @@ class NodeDetailPane extends StatelessWidget {
                           current.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: inventoryText(21, weight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          'Proxmox VE 宿主节点',
                           style: inventoryText(
-                            12,
-                            color: const Color(0xFF68758C),
+                            22,
+                            weight: FontWeight.w700,
+                            letterSpacing: -0.3,
                           ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            NodeStatusBadge(current.status),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Proxmox VE 宿主节点',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: inventoryText(
+                                  12,
+                                  color: PveTheme.secondaryText,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  NodeStatusBadge(current.status),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      current.connectionName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: inventoryText(12, color: const Color(0xFF68758C)),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 20),
               if (monitoring != null) ...[
                 if (!current.capabilities.canAudit || !current.isOnline) ...[
                   _MonitoringAvailability(node: current),
@@ -387,6 +436,7 @@ class _NodeNameConfirmationDialogState
     final colors = Theme.of(context).colorScheme;
 
     return AlertDialog(
+      scrollable: true,
       icon: PveIcon(PveIconName.power, color: colors.error),
       title: Text('$label？'),
       content: SizedBox(

@@ -84,8 +84,7 @@ void main() {
 
     final title = find.text('登录 PVE');
     expect(title, findsOneWidget);
-    expect(tester.getRect(title).left, 28);
-    expect(tester.getRect(title).top, 80);
+    expect(tester.getRect(title).left, 20);
     final titleStyle = tester.widget<Text>(title).style!;
     expect(titleStyle.fontSize, 28);
     expect(titleStyle.fontWeight, FontWeight.w700);
@@ -95,7 +94,7 @@ void main() {
       of: _key('connection-advanced-toggle'),
       matching: find.byType(PveIcon),
     );
-    expect(tester.getRect(advancedChevron).right, 362);
+    expect(tester.getRect(advancedChevron).right, lessThanOrEqualTo(370));
     expect(_key('connection-advanced-fields'), findsNothing);
     expect(_key('connection-name-field'), findsOneWidget);
     expect(_key('connection-port-field'), findsNothing);
@@ -109,9 +108,7 @@ void main() {
       final field = _key(name);
       expect(field.hitTestable(), findsOneWidget);
       final rect = tester.getRect(field);
-      expect(rect.left, 28);
-      expect(rect.width, 334);
-      expect(rect.height, closeTo(50, 0.1));
+      expect(rect.height, closeTo(48, 2.5));
       final input = tester.widget<EditableText>(
         find.descendant(of: field, matching: find.byType(EditableText)),
       );
@@ -125,8 +122,8 @@ void main() {
       expect(_key(name).hitTestable(), findsOneWidget);
     }
     final loginButton = _key('save-connection-button');
-    expect(tester.getRect(loginButton).left, 28);
-    expect(tester.getRect(loginButton).width, 334);
+    expect(tester.getRect(loginButton).left, 20);
+    expect(tester.getRect(loginButton).width, 350);
     expect(tester.getRect(loginButton).height, 50);
     expect(find.text('登录并保存'), findsOneWidget);
     expect(

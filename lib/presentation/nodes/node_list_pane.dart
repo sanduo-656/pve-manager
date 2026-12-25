@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../widgets/inventory_widgets.dart';
-import '../widgets/pve_icon.dart';
+import '../theme/pve_theme.dart';
 import '../view_models.dart';
 import '../widgets/feedback_views.dart';
+import '../widgets/host_switcher.dart';
+import '../widgets/inventory_widgets.dart';
+import '../widgets/pve_icon.dart';
 import '../widgets/status_badge.dart';
 
 class NodeListPane extends StatefulWidget {
@@ -14,6 +16,7 @@ class NodeListPane extends StatefulWidget {
     required this.filter,
     required this.onFilterChanged,
     required this.onNodeSelected,
+    this.hosts = const [],
     this.selectedNodeId,
     this.state = const PaneStateViewModel(),
     this.partialErrors = const [],
@@ -27,6 +30,7 @@ class NodeListPane extends StatefulWidget {
 
   final List<NodeViewModel> nodes;
   final List<ConnectionOptionViewModel> connections;
+  final List<HostViewModel> hosts;
   final NodeFilterViewModel filter;
   final ValueChanged<NodeFilterViewModel> onFilterChanged;
   final ValueChanged<NodeViewModel> onNodeSelected;
@@ -46,6 +50,7 @@ class NodeListPane extends StatefulWidget {
 
 class _NodeListPaneState extends State<NodeListPane> {
   late final TextEditingController _searchController;
+  final Set<String> _collapsedHostIds = {};
 
   @override
   void initState() {
@@ -106,6 +111,17 @@ class _NodeListPaneState extends State<NodeListPane> {
             !widget.partialErrors.any(
               (e) => value == 'all' || e.connectionId == value,
             ));
+    final hostById = {for (final h in widget.hosts) h.id: h};
+    final aggregate = aggregateHostSnapshotMetrics(
+      widget.hosts,
+      widget.filter.connectionId,
+    );
+    final groupedMode =
+        widget.filter.connectionId == null && widget.connections.length > 1;
+    final allCollapsed =
+        widget.connections.isNotEmpty &&
+        widget.connections.every((c) => _collapsedHostIds.contains(c.id));
+
     return RefreshIndicator(
       onRefresh: () async => widget.onRefresh?.call(),
       child: CustomScrollView(
@@ -113,68 +129,71 @@ class _NodeListPaneState extends State<NodeListPane> {
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  InventoryConnectionLine(
+                  HostSwitcherLine(
                     menuKey: ValueKey(
                       'node-connection-${widget.filter.connectionId ?? 'all'}',
                     ),
-                    value: value,
-                    items: {
-                      'all': '全部连接',
-                      for (final c in widget.connections) c.id: c.name,
-                    },
+                    connections: widget.connections,
+                    hosts: widget.hosts,
+                    selectedConnectionId: widget.filter.connectionId,
+                    online: online,
+                    lastUpdatedAt: widget.lastUpdatedAt,
+                    countLabelForHost: (id) =>
+                        '${widget.nodes.where((n) => n.connectionId == id).length} 个节点',
                     onChanged: (v) => widget.onFilterChanged(
-                      v == 'all'
+                      v == null
                           ? widget.filter.copyWith(clearConnection: true)
                           : widget.filter.copyWith(connectionId: v),
                     ),
-                    online: online,
-                    lastUpdatedAt: widget.lastUpdatedAt,
-                    statuses: {
-                      for (final c in widget.connections) c.id: c.status.name,
-                    },
-                    allLabel: '全部(${widget.connections.length})',
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 14),
                   InventoryOverview(
                     title: widget.filter.connectionId == null
-                        ? '全部主机（${widget.connections.length} 台）'
+                        ? (widget.connections.length > 1
+                              ? '全部主机 · ${widget.connections.length} 台'
+                              : widget.connections.firstOrNull?.name ?? '宿主节点')
                         : '${widget.connections.where((c) => c.id == widget.filter.connectionId).map((c) => c.name).firstOrNull ?? '主机'} · 节点',
-                    unit: '个',
+                    unit: '个节点',
                     total: scoped.length,
+                    showMetrics: widget.hosts.isNotEmpty,
+                    cpuUsage: aggregate.cpu,
+                    memoryUsage: aggregate.memory,
                     counts: {
                       '在线': scoped.where((n) => n.isOnline).length,
                       '离线': scoped
                           .where((n) => n.status == NodeStatus.offline)
                           .length,
                       if (scoped.any((n) => n.status == NodeStatus.unknown))
-                        '未知': scoped
+                        '待确认': scoped
                             .where((n) => n.status == NodeStatus.unknown)
                             .length,
                     },
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 14),
                   SearchBar(
                     controller: _searchController,
                     constraints: const BoxConstraints(
-                      minHeight: 46,
-                      maxHeight: 46,
+                      minHeight: 44,
+                      maxHeight: 44,
                     ),
                     padding: const WidgetStatePropertyAll(
                       EdgeInsets.symmetric(horizontal: 10),
                     ),
                     textStyle: WidgetStatePropertyAll(inventoryText(13)),
-                    hintStyle: WidgetStatePropertyAll(inventoryText(13)),
-                    hintText: '搜索节点或连接',
+                    hintStyle: WidgetStatePropertyAll(
+                      inventoryText(13, color: PveTheme.hintText),
+                    ),
+                    hintText: '搜索节点名或主机别名',
                     leading: const Padding(
                       padding: EdgeInsets.only(left: 4),
                       child: PveIcon(
                         PveIconName.search,
-                        size: 18,
-                        color: Color(0xFF8A94A8),
+                        size: 17,
+                        color: PveTheme.hintText,
                       ),
                     ),
                     trailing: [
@@ -183,7 +202,7 @@ class _NodeListPaneState extends State<NodeListPane> {
                           tooltip: '清除搜索',
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints.tightFor(
-                            width: 24,
+                            width: 28,
                             height: 32,
                           ),
                           onPressed: () {
@@ -195,7 +214,7 @@ class _NodeListPaneState extends State<NodeListPane> {
                           icon: const PveIcon(
                             PveIconName.x,
                             size: 16,
-                            color: inventoryMuted,
+                            color: PveTheme.secondaryText,
                           ),
                         ),
                     ],
@@ -207,12 +226,16 @@ class _NodeListPaneState extends State<NodeListPane> {
               ),
             ),
           ),
-          SliverToBoxAdapter(
-            child: PartialErrorBanner(
-              errors: widget.partialErrors,
-              onRetry: widget.onRetryPartialErrors,
+          if (widget.partialErrors.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: PartialErrorBanner(
+                  errors: widget.partialErrors,
+                  onRetry: widget.onRetryPartialErrors,
+                ),
+              ),
             ),
-          ),
           if (!widget.state.showsContent || visible.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
@@ -228,20 +251,67 @@ class _NodeListPaneState extends State<NodeListPane> {
               ),
             )
           else ...[
+            if (groupedMode && widget.connections.length > inlineHostChipLimit)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Row(
+                    children: [
+                      Text(
+                        '${widget.connections.length} 台主机分组',
+                        style: inventoryText(
+                          11.5,
+                          color: PveTheme.secondaryText,
+                          weight: FontWeight.w500,
+                        ),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        onPressed: () => setState(() {
+                          if (allCollapsed) {
+                            _collapsedHostIds.clear();
+                          } else {
+                            _collapsedHostIds.addAll(
+                              widget.connections.map((c) => c.id),
+                            );
+                          }
+                        }),
+                        child: Text(
+                          allCollapsed ? '全部展开' : '全部折叠',
+                          style: inventoryText(
+                            11.5,
+                            color: PveTheme.primaryBlue,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                child:
-                    widget.filter.connectionId == null &&
-                        widget.connections.length > 1
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: groupedMode
                     ? Column(
                         children: [
                           for (final host in widget.connections)
                             _NodeHostGroup(
                               host: host,
+                              hostModel: hostById[host.id],
                               nodes: visible
                                   .where((n) => n.connectionId == host.id)
                                   .toList(),
+                              collapsed: _collapsedHostIds.contains(host.id),
+                              onToggleCollapse: () => setState(() {
+                                if (!_collapsedHostIds.add(host.id)) {
+                                  _collapsedHostIds.remove(host.id);
+                                }
+                              }),
                               selectedId: widget.selectedNodeId,
                               onSelect: widget.onNodeSelected,
                               onRetry: widget.onReconnectConnection == null
@@ -267,7 +337,7 @@ class _NodeListPaneState extends State<NodeListPane> {
                                   const Divider(
                                     height: 1,
                                     thickness: 1,
-                                    color: Color(0xFFEFF1F6),
+                                    color: PveTheme.dividerColor,
                                   ),
                                 _NodeRow(
                                   node: visible[index],
@@ -286,11 +356,11 @@ class _NodeListPaneState extends State<NodeListPane> {
             ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(22, 22, 22, 24),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                 child: Text(
                   '显示 ${visible.length} / ${scoped.length} 个节点',
                   textAlign: TextAlign.center,
-                  style: inventoryText(11, color: const Color(0xFF7C899F)),
+                  style: inventoryText(11, color: PveTheme.secondaryText),
                 ),
               ),
             ),
@@ -332,63 +402,217 @@ class _NodeHostGroup extends StatelessWidget {
     required this.nodes,
     required this.selectedId,
     required this.onSelect,
+    required this.collapsed,
+    required this.onToggleCollapse,
+    this.hostModel,
     this.onRetry,
   });
+
   final ConnectionOptionViewModel host;
+  final HostViewModel? hostModel;
   final List<NodeViewModel> nodes;
   final String? selectedId;
   final ValueChanged<NodeViewModel> onSelect;
+  final bool collapsed;
+  final VoidCallback onToggleCollapse;
   final VoidCallback? onRetry;
+
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: InventorySurface(
-      padding: EdgeInsets.zero,
-      radius: 16,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 13, 10, 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${host.name} · ${nodes.length} 个节点',
-                    style: inventoryText(13, weight: FontWeight.w600),
+  Widget build(BuildContext context) {
+    final endpoint = shortHostEndpoint(hostModel?.endpoint);
+    final subtitle = [
+      if (endpoint.isNotEmpty && endpoint != host.name) endpoint,
+      '${nodes.length} 个节点',
+    ].join(' · ');
+    final isOffline = host.status == ConnectionStatus.networkUnavailable;
+    final isReconnecting = host.status == ConnectionStatus.reconnecting;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: InventorySurface(
+        padding: EdgeInsets.zero,
+        radius: 16,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Column(
+            children: [
+              Material(
+                color: const Color(0xFFFAFBFD),
+                child: InkWell(
+                  onTap: onToggleCollapse,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 11, 8, 11),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: hostStatusDotColor(host.status.name),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                host.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: inventoryText(
+                                  13,
+                                  weight: FontWeight.w700,
+                                  color: PveTheme.textColor,
+                                ),
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: inventoryText(
+                                  11,
+                                  numeric: true,
+                                  color: PveTheme.secondaryText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        ConnectionStatusBadge(host.status),
+                        if (onRetry != null)
+                          IconButton(
+                            tooltip: '重试 ${host.name}',
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 32,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: onRetry,
+                            icon: PveIcon(
+                              PveIconName.refreshCw,
+                              size: 15,
+                              color: isReconnecting
+                                  ? PveTheme.primaryBlue
+                                  : PveTheme.secondaryText,
+                            ),
+                          ),
+                        RotatedBox(
+                          quarterTurns: collapsed ? 3 : 0,
+                          child: const PveIcon(
+                            PveIconName.chevronDown,
+                            size: 16,
+                            color: PveTheme.hintText,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                    ),
                   ),
                 ),
-                ConnectionStatusBadge(host.status),
-                if (onRetry != null)
-                  IconButton(
-                    tooltip: '重试 ${host.name}',
-                    onPressed: onRetry,
-                    icon: const Icon(Icons.refresh, size: 20),
-                  ),
-              ],
-            ),
-          ),
-          for (var i = 0; i < nodes.length; i++) ...[
-            if (i > 0) const Divider(height: 1, color: Color(0xFFEFF1F6)),
-            _NodeRow(
-              node: nodes[i],
-              selected: nodes[i].id == selectedId,
-              onTap: () => onSelect(nodes[i]),
-            ),
-          ],
-          if (nodes.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Text(
-                host.status == ConnectionStatus.networkUnavailable
-                    ? '主机离线，暂无缓存节点'
-                    : '暂无匹配节点',
-                style: inventoryText(12, color: inventoryMuted),
               ),
-            ),
-        ],
+              if (!collapsed) ...[
+                if (nodes.isEmpty && (isOffline || isReconnecting))
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    color: isOffline
+                        ? PveTheme.offlineSoft
+                        : PveTheme.infoSoft,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isOffline ? '暂时无法连接此主机' : '正在自动重连此主机…',
+                                style: inventoryText(
+                                  12,
+                                  weight: FontWeight.w600,
+                                  color: isOffline
+                                      ? PveTheme.offlineText
+                                      : PveTheme.infoText,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                isOffline
+                                    ? '请检查局域网或 VPN，不影响其他主机'
+                                    : '网络恢复后将自动刷新节点数据',
+                                style: inventoryText(
+                                  11,
+                                  color: isOffline
+                                      ? PveTheme.offlineText
+                                      : PveTheme.infoText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (onRetry != null && isOffline) ...[
+                          const SizedBox(width: 10),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 34),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              backgroundColor: Colors.white,
+                              foregroundColor: PveTheme.offlineText,
+                              side: const BorderSide(color: Color(0xFFFECACA)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            onPressed: onRetry,
+                            icon: const PveIcon(
+                              PveIconName.refreshCw,
+                              size: 13,
+                              color: PveTheme.offlineText,
+                            ),
+                            label: Text(
+                              '重试',
+                              style: inventoryText(
+                                11.5,
+                                weight: FontWeight.w600,
+                                color: PveTheme.offlineText,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  )
+                else ...[
+                  for (var i = 0; i < nodes.length; i++) ...[
+                    const Divider(height: 1, color: PveTheme.dividerColor),
+                    _NodeRow(
+                      node: nodes[i],
+                      selected: nodes[i].id == selectedId,
+                      onTap: () => onSelect(nodes[i]),
+                    ),
+                  ],
+                  if (nodes.isEmpty) ...[
+                    const Divider(height: 1, color: PveTheme.dividerColor),
+                    Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Text(
+                        '暂无匹配节点',
+                        style: inventoryText(12, color: PveTheme.secondaryText),
+                      ),
+                    ),
+                  ],
+                ],
+              ],
+            ],
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _NodeRow extends StatelessWidget {
@@ -400,19 +624,29 @@ class _NodeRow extends StatelessWidget {
   final NodeViewModel node;
   final bool selected;
   final VoidCallback onTap;
+
+  String _uptimeText(Duration? uptime) {
+    if (uptime == null) return '';
+    final days = uptime.inDays;
+    final hours = uptime.inHours.remainder(24);
+    if (days > 0) return ' · 已运行 $days 天';
+    if (hours > 0) return ' · 已运行 $hours 小时';
+    return ' · 已运行 ${uptime.inMinutes} 分钟';
+  }
+
   @override
   Widget build(BuildContext context) => Material(
-    color: selected ? const Color(0xFFF4F6FF) : Colors.white,
+    color: selected ? PveTheme.primarySoft : Colors.white,
     child: InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                const InventoryIcon(icon: PveIconName.server),
+                const InventoryIcon(icon: PveIconName.server, size: 36),
                 const SizedBox(width: 11),
                 Expanded(
                   child: Column(
@@ -423,26 +657,30 @@ class _NodeRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: inventoryText(
-                          14,
-                          color: const Color(0xFF202D45),
+                          13.5,
+                          numeric: true,
+                          color: PveTheme.textColor,
                           weight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Text(
-                        node.connectionName,
+                        '${node.connectionName}${_uptimeText(node.uptime)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: inventoryText(11),
+                        style: inventoryText(
+                          11,
+                          color: PveTheme.secondaryText,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 11),
+                const SizedBox(width: 10),
                 NodeStatusBadge(node.status, compact: true),
               ],
             ),
-            const SizedBox(height: 13),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
@@ -452,7 +690,7 @@ class _NodeRow extends StatelessWidget {
                     progress: node.cpuUsage,
                   ),
                 ),
-                const SizedBox(width: 18),
+                const SizedBox(width: 14),
                 Expanded(
                   child: InventoryUsage(
                     label: '内存',

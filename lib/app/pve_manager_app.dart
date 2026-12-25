@@ -174,11 +174,12 @@ class _HomePageState extends ConsumerState<HomePage>
         showAppBar: !hasCompactDetail,
         selectedSection: controller.section,
         onSectionSelected: controller.setSection,
-        title: AppInfo.displayName,
+        title: AppInfo.name,
+        versionLabel: 'v${AppInfo.version}',
         actions: <Widget>[
           if (controller.isRefreshing)
             const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 14),
+              padding: EdgeInsets.symmetric(horizontal: 10),
               child: Center(
                 child: SizedBox.square(
                   dimension: 20,
@@ -186,18 +187,16 @@ class _HomePageState extends ConsumerState<HomePage>
                 ),
               ),
             )
-          else
+          else if (controller.section != AppSection.connections)
             IconButton(
               tooltip: '刷新',
               style: IconButton.styleFrom(
                 padding: EdgeInsets.zero,
-                minimumSize: const Size.square(44),
-                maximumSize: const Size.square(44),
+                minimumSize: const Size.square(40),
+                maximumSize: const Size.square(40),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 backgroundColor: Theme.of(context).colorScheme.surface,
-                side: BorderSide(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                ),
+                side: const BorderSide(color: PveTheme.cardBorder),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -207,18 +206,11 @@ class _HomePageState extends ConsumerState<HomePage>
                   : controller.refreshAll,
               icon: const PveIcon(
                 PveIconName.refreshCw,
-                size: 20,
-                color: Color(0xFF56647D),
+                size: 18,
+                color: PveTheme.bodyText,
               ),
             ),
         ],
-        floatingActionButton: controller.section == AppSection.connections
-            ? FloatingActionButton(
-                tooltip: '新增连接',
-                onPressed: () => context.push('/connection/new'),
-                child: const Icon(Icons.add),
-              )
-            : null,
         body: Column(
           children: [
             Expanded(
@@ -418,6 +410,7 @@ class _ResourcesPage extends StatelessWidget {
         onReconnectConnection: controller.reconnectConnection,
         resources: resources,
         connections: controller.connectionOptions,
+        hosts: controller.hostViewModels,
         filter: controller.resourceFilter,
         onFilterChanged: controller.setResourceFilter,
         onResourceSelected: controller.selectResource,
@@ -476,6 +469,7 @@ class _NodesPage extends StatelessWidget {
         onReconnectConnection: controller.reconnectConnection,
         nodes: controller.nodeViewModels,
         connections: controller.connectionOptions,
+        hosts: controller.hostViewModels,
         filter: controller.nodeFilter,
         onFilterChanged: controller.setNodeFilter,
         onNodeSelected: controller.selectNode,
@@ -521,6 +515,7 @@ class _ConnectionsPage extends StatelessWidget {
       connections: controller.connectionViewModels,
       state: controller.connectionsPaneState,
       partialErrors: controller.partialErrors,
+      versionText: '${AppInfo.name} v${AppInfo.version} (build ${AppInfo.buildNumber})',
       onAdd: () => context.push('/connection/new'),
       onStateAction: () => context.push('/connection/new'),
       onRetryPartialErrors: controller.refreshAll,

@@ -12,6 +12,7 @@ class AppShell extends StatelessWidget {
     required this.onSectionSelected,
     required this.body,
     this.title = 'PVE 管家',
+    this.versionLabel,
     this.actions = const [],
     this.floatingActionButton,
     this.showAppBar = true,
@@ -20,6 +21,7 @@ class AppShell extends StatelessWidget {
   final ValueChanged<AppSection> onSectionSelected;
   final Widget body;
   final String title;
+  final String? versionLabel;
   final List<Widget> actions;
   final Widget? floatingActionButton;
   final bool showAppBar;
@@ -34,14 +36,12 @@ class AppShell extends StatelessWidget {
       AppSection.connections => '管理你的服务器连接',
     };
     final titleStyle = PveTheme.text(
-      tablet ? 22 : 25,
-      tablet ? 30 : 36,
+      tablet ? 21 : 24,
+      tablet ? 28 : 30,
       weight: FontWeight.w700,
+      letterSpacing: -0.4,
     );
-    final subtitleStyle = PveTheme.text(12, 17, color: const Color(0xFF68758C));
-    // Scaffold needs the app-bar height before laying out its child. Measure
-    // wrapped text at the available width so large fonts and versioned titles
-    // cannot grow beyond the reserved header space.
+    final subtitleStyle = PveTheme.text(12, 17, color: PveTheme.secondaryText);
     final headerWidth =
         (MediaQuery.sizeOf(context).width - 44 - actions.length * 48).clamp(
           1.0,
@@ -59,12 +59,15 @@ class AppShell extends StatelessWidget {
     }
 
     final headerHeight =
-        ((tablet ? 24 : 34) +
-                textHeight(title, titleStyle) +
+        ((tablet ? 24 : 30) +
+                textHeight(
+                  versionLabel == null ? title : '$title $versionLabel',
+                  titleStyle,
+                ) +
                 4 +
                 textHeight(subtitle, subtitleStyle))
-            .clamp(tablet ? 75.0 : 91.0, double.infinity);
-    final navigationHeight = (37 + textScaler.scale(11) * 16 / 11).clamp(
+            .clamp(tablet ? 72.0 : 86.0, double.infinity);
+    final navigationHeight = (38 + textScaler.scale(11) * 16 / 11).clamp(
       66.0,
       double.infinity,
     );
@@ -75,7 +78,7 @@ class AppShell extends StatelessWidget {
               child: SafeArea(
                 bottom: false,
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(22, 12, 22, tablet ? 12 : 22),
+                  padding: EdgeInsets.fromLTRB(20, 12, 20, tablet ? 10 : 14),
                   child: Row(
                     children: [
                       Expanded(
@@ -83,8 +86,41 @@ class AppShell extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(title, style: titleStyle),
-                            const SizedBox(height: 4),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(title, style: titleStyle),
+                                if (versionLabel != null &&
+                                    versionLabel!.isNotEmpty)
+                                  Container(
+                                    key: const ValueKey('app-version-badge'),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: PveTheme.subtleSurface,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: PveTheme.cardBorder,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      versionLabel!,
+                                      style: const TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 11,
+                                        height: 1.3,
+                                        fontWeight: FontWeight.w600,
+                                        color: PveTheme.secondaryText,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
                             Text(subtitle, style: subtitleStyle),
                           ],
                         ),
@@ -107,7 +143,11 @@ class AppShell extends StatelessWidget {
                     selectedSection: selectedSection,
                     onSectionSelected: onSectionSelected,
                   ),
-                  const VerticalDivider(width: 1, thickness: 1),
+                  const VerticalDivider(
+                    width: 1,
+                    thickness: 1,
+                    color: PveTheme.cardBorder,
+                  ),
                   Expanded(child: body),
                 ],
               )
@@ -119,24 +159,28 @@ class AppShell extends StatelessWidget {
               top: false,
               minimum: const EdgeInsets.only(bottom: 14),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Container(
                   key: const ValueKey('app-navigation-bar'),
                   height: navigationHeight,
-                  padding: const EdgeInsets.all(7),
+                  padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(33),
-                  ),
-                  foregroundDecoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(33),
-                    border: Border.all(color: const Color(0xFFE6EAF1)),
+                    border: Border.all(color: PveTheme.cardBorder),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x0F0F172A),
+                        blurRadius: 24,
+                        offset: Offset(0, 8),
+                      ),
+                    ],
                   ),
                   child: Row(
                     children: [
                       for (final section in AppSection.values) ...[
                         if (section != AppSection.resources)
-                          const SizedBox(width: 5),
+                          const SizedBox(width: 4),
                         Expanded(
                           child: _NavigationItem(
                             section: section,
@@ -166,19 +210,44 @@ class _TabletNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return Container(
       key: const ValueKey('app-navigation-rail'),
-      width: 88,
+      width: 82,
+      color: Colors.white,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: 16),
+        padding: const EdgeInsets.symmetric(vertical: 18),
         child: Column(
           children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [PveTheme.heroStart, PveTheme.primaryBlue],
+                ),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              alignment: Alignment.center,
+              child: const Text(
+                'PV',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                  letterSpacing: 0.4,
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
             for (final section in AppSection.values)
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
                 child: SizedBox(
-                  height: (48 + MediaQuery.textScalerOf(context).scale(16))
-                      .clamp(72.0, double.infinity),
+                  height: (44 + MediaQuery.textScalerOf(context).scale(16))
+                      .clamp(62.0, double.infinity),
                   width: double.infinity,
                   child: _NavigationItem(
                     section: section,
@@ -215,11 +284,11 @@ class _NavigationItem extends StatelessWidget {
       selected: selected,
       label: label,
       child: Material(
-        color: selected ? const Color(0xFFE9EDFF) : Colors.white,
-        borderRadius: BorderRadius.circular(26),
+        color: selected ? PveTheme.primarySoft : Colors.transparent,
+        borderRadius: BorderRadius.circular(24),
         child: InkWell(
           key: ValueKey('navigation-${section.name}'),
-          borderRadius: BorderRadius.circular(26),
+          borderRadius: BorderRadius.circular(24),
           onTap: onTap,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -230,21 +299,17 @@ class _NavigationItem extends StatelessWidget {
                   AppSection.nodes => PveIconName.server,
                   AppSection.connections => PveIconName.link,
                 },
-                size: 20,
-                color: selected
-                    ? PveTheme.primaryBlue
-                    : const Color(0xFF8A94A8),
+                size: 19,
+                color: selected ? PveTheme.primaryBlue : PveTheme.hintText,
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 2),
               Text(
                 label,
                 style: PveTheme.text(
                   11,
                   16,
-                  weight: selected ? FontWeight.w600 : FontWeight.w400,
-                  color: selected
-                      ? PveTheme.primaryBlue
-                      : PveTheme.secondaryText,
+                  weight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? PveTheme.primaryBlue : PveTheme.secondaryText,
                 ),
               ),
             ],

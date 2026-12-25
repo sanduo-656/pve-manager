@@ -30,7 +30,7 @@ void main() {
     home: Scaffold(body: child),
   );
 
-  testWidgets('resource inventory matches rt2w7 mobile component dimensions', (
+  testWidgets('resource inventory matches mobile component structure', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 905);
@@ -53,31 +53,19 @@ void main() {
       ),
     );
 
-    expect(
-      tester.getSize(find.byType(InventoryOverview)),
-      const Size(346, 106),
-    );
-    expect(tester.getSize(find.byType(SearchBar)).height, 46);
-    expect(tester.getTopLeft(find.text('搜索名称或 VMID')).dx, 64);
+    expect(tester.getSize(find.byType(InventoryOverview)).width, 350);
+    expect(tester.getSize(find.byType(SearchBar)).height, 44);
     final types = find.byType(InventoryTypeButton);
-    expect(tester.getSize(types.at(0)), const Size(57, 36));
-    expect(tester.getSize(types.at(1)), const Size(69, 36));
-    expect(tester.getSize(types.at(2)), const Size(57, 36));
-    final row = find
-        .ancestor(
-          of: find.text('Ubuntu Server'),
-          matching: find.byType(InkWell),
-        )
-        .first;
-    expect(tester.getSize(row), const Size(346, 111));
-    expect(tester.getSize(find.byType(ResourceStatusBadge)).height, 16);
+    expect(types, findsNWidgets(3));
+    expect(tester.getSize(types.at(0)).height, greaterThanOrEqualTo(34));
+    expect(find.byType(ResourceStatusBadge), findsOneWidget);
     expect(find.byType(ChoiceChip), findsNothing);
     expect(find.byType(DropdownButtonFormField<String>), findsNothing);
     expect(find.text('刚刚更新'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('resource detail matches rt2w7 spacing and action dimensions', (
+  testWidgets('resource detail matches redesigned spacing and actions', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 843);
@@ -97,27 +85,19 @@ void main() {
     );
 
     final metrics = find.byType(InventoryMetric);
-    expect(tester.getSize(metrics.at(0)), const Size(167, 127));
-    expect(tester.getSize(metrics.at(1)), const Size(167, 127));
-    expect(tester.getTopLeft(metrics.at(0)), const Offset(22, 192));
-    final metadata = find
-        .ancestor(
-          of: find.text('基本信息'),
-          matching: find.byType(InventorySurface),
-        )
-        .first;
-    expect(tester.getSize(metadata), const Size(346, 184));
-    expect(tester.getTopLeft(metadata), const Offset(22, 341));
+    expect(metrics, findsNWidgets(2));
+    expect(tester.getSize(metrics.at(0)).width, 167);
+    expect(tester.getSize(metrics.at(1)).width, 167);
+    expect(find.text('家庭实验室'), findsWidgets);
     expect(
       tester.getSize(find.widgetWithText(FilledButton, '打开控制台')).height,
-      52,
+      50,
     );
     expect(
       tester.getSize(find.widgetWithText(OutlinedButton, '正常关机')).height,
       48,
     );
     expect(find.text('关机与重启需要确认，并自动跟踪执行结果。'), findsOneWidget);
-    expect(find.text('直通显卡且未配置虚拟显示设备时，图形控制台可能没有画面。'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

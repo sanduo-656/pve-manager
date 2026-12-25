@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../theme/pve_theme.dart';
 import '../view_models.dart';
 import '../widgets/feedback_views.dart';
-import '../widgets/status_badge.dart';
 import '../widgets/inventory_widgets.dart';
 import '../widgets/pve_icon.dart';
+import '../widgets/status_badge.dart';
 
 class ResourceDetailPane extends StatelessWidget {
   const ResourceDetailPane({
@@ -48,7 +49,56 @@ class ResourceDetailPane extends StatelessWidget {
                 backLabel: '返回资源列表',
                 onBack: onBack,
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: PveTheme.cardBorder),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            color: PveTheme.primaryBlue,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          current.connectionName,
+                          style: inventoryText(
+                            11.5,
+                            weight: FontWeight.w600,
+                            color: PveTheme.bodyText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    '/  ${current.nodeName}  /  ${current.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${current.guestId}',
+                    style: inventoryText(
+                      12,
+                      numeric: true,
+                      color: PveTheme.secondaryText,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   InventoryIcon(
@@ -56,10 +106,10 @@ class ResourceDetailPane extends StatelessWidget {
                         ? PveIconName.monitor
                         : PveIconName.box,
                     secondary: current.kind == ResourceKind.lxc,
-                    size: 50,
+                    size: 54,
                     detail: true,
                   ),
-                  const SizedBox(width: 13),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,37 +118,38 @@ class ResourceDetailPane extends StatelessWidget {
                           current.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: inventoryText(21, weight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          '${current.kind == ResourceKind.qemu ? '虚拟机' : '容器'} ${current.guestId} · ${current.nodeName}',
                           style: inventoryText(
-                            12,
-                            color: const Color(0xFF68758C),
+                            22,
+                            weight: FontWeight.w700,
+                            letterSpacing: -0.3,
                           ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            ResourceStatusBadge(current.status),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                current.kind == ResourceKind.qemu
+                                    ? 'QEMU 虚拟机'
+                                    : 'LXC 容器',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: inventoryText(
+                                  12,
+                                  color: PveTheme.secondaryText,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  ResourceStatusBadge(current.status),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      current.connectionName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: inventoryText(12, color: const Color(0xFF68758C)),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 20),
               _ResourceMetrics(resource: current),
               const SizedBox(height: 22),
               InventorySurface(
@@ -258,7 +309,8 @@ class _ActionBar extends StatelessWidget {
                     ? () => _confirmPowerAction(
                         context,
                         title: '关闭 ${resource.name}？',
-                        message: '将向客户机发送正常关机请求。',
+                        message:
+                            '所属主机：${resource.connectionName} · 节点 ${resource.nodeName} · ${resource.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${resource.guestId}\n将向客户机发送正常关机请求。',
                         confirmLabel: '正常关机',
                         icon: PveIconName.power,
                         action: () => onShutdown!(resource),
@@ -280,7 +332,8 @@ class _ActionBar extends StatelessWidget {
                     ? () => _confirmPowerAction(
                         context,
                         title: '重启 ${resource.name}？',
-                        message: '将向客户机发送正常重启请求。',
+                        message:
+                            '所属主机：${resource.connectionName} · 节点 ${resource.nodeName} · ${resource.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${resource.guestId}\n将向客户机发送正常重启请求。',
                         confirmLabel: '重启',
                         icon: PveIconName.rotateCw,
                         action: () => onReboot!(resource),

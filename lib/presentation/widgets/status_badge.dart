@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/pve_theme.dart';
 import '../view_models.dart';
 import 'inventory_widgets.dart';
 
@@ -12,6 +13,7 @@ class StatusBadge extends StatelessWidget {
     this.compact = false,
     this.backgroundColor,
     this.dotColor,
+    this.spinning = false,
   });
   final String label;
   final Color color;
@@ -19,36 +21,49 @@ class StatusBadge extends StatelessWidget {
   final bool compact;
   final Color? backgroundColor;
   final Color? dotColor;
+  final bool spinning;
+
   @override
   Widget build(BuildContext context) {
+    final indicator = spinning
+        ? SizedBox.square(
+            dimension: 8,
+            child: CircularProgressIndicator(
+              strokeWidth: 1.5,
+              valueColor: AlwaysStoppedAnimation<Color>(dotColor ?? color),
+            ),
+          )
+        : Container(
+            width: compact ? 5.5 : 6,
+            height: compact ? 5.5 : 6,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: dotColor ?? color,
+            ),
+          );
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 5,
-          height: 5,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: dotColor ?? color,
-          ),
-        ),
-        SizedBox(width: compact ? 4 : 5),
+        indicator,
+        const SizedBox(width: 5),
         Text(
           label,
           style: inventoryText(
-            11,
+            compact ? 11 : 11,
             color: color,
-            weight: compact ? FontWeight.w400 : FontWeight.w500,
+            weight: FontWeight.w600,
           ),
         ),
       ],
     );
-    if (compact) return content;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 9,
+        vertical: compact ? 3 : 4,
+      ),
       decoration: BoxDecoration(
         color: backgroundColor ?? color.withValues(alpha: .1),
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: content,
     );
@@ -63,28 +78,30 @@ class ResourceStatusBadge extends StatelessWidget {
   Widget build(BuildContext context) => switch (status) {
     ResourceStatus.running => StatusBadge(
       label: '运行中',
-      color: const Color(0xFF168664),
-      dotColor: const Color(0xFF15936A),
-      backgroundColor: const Color(0xFFE4F5ED),
+      color: PveTheme.onlineText,
+      dotColor: PveTheme.onlineDot,
+      backgroundColor: PveTheme.onlineSoft,
       compact: compact,
     ),
     ResourceStatus.stopped => StatusBadge(
       label: '已关机',
-      color: const Color(0xFF6F7C92),
-      dotColor: const Color(0xFF9AA3B4),
-      backgroundColor: const Color(0xFFEDF0F6),
+      color: PveTheme.bodyText,
+      dotColor: PveTheme.hintText,
+      backgroundColor: PveTheme.subtleSurface,
       compact: compact,
     ),
     ResourceStatus.paused => StatusBadge(
       label: '已暂停',
-      color: const Color(0xFFB54708),
-      backgroundColor: const Color(0xFFFFF4E5),
+      color: PveTheme.warnText,
+      dotColor: PveTheme.warnDot,
+      backgroundColor: PveTheme.warnSoft,
       compact: compact,
     ),
     ResourceStatus.unknown => StatusBadge(
-      label: '未知',
-      color: const Color(0xFF8D98AD),
-      backgroundColor: const Color(0xFFEDF0F6),
+      label: '待确认',
+      color: PveTheme.warnText,
+      dotColor: PveTheme.warnDot,
+      backgroundColor: PveTheme.warnSoft,
       compact: compact,
     ),
   };
@@ -98,20 +115,23 @@ class NodeStatusBadge extends StatelessWidget {
   Widget build(BuildContext context) => switch (status) {
     NodeStatus.online => StatusBadge(
       label: '在线',
-      color: const Color(0xFF168664),
-      dotColor: const Color(0xFF15936A),
-      backgroundColor: const Color(0xFFE4F5ED),
+      color: PveTheme.onlineText,
+      dotColor: PveTheme.onlineDot,
+      backgroundColor: PveTheme.onlineSoft,
       compact: compact,
     ),
     NodeStatus.offline => StatusBadge(
       label: '离线',
-      color: const Color(0xFFB42318),
+      color: PveTheme.offlineText,
+      dotColor: PveTheme.offlineDot,
+      backgroundColor: PveTheme.offlineSoft,
       compact: compact,
     ),
     NodeStatus.unknown => StatusBadge(
-      label: '未知',
-      color: const Color(0xFF8D98AD),
-      backgroundColor: const Color(0xFFEDF0F6),
+      label: '待确认',
+      color: PveTheme.warnText,
+      dotColor: PveTheme.warnDot,
+      backgroundColor: PveTheme.warnSoft,
       compact: compact,
     ),
   };
@@ -124,37 +144,53 @@ class ConnectionStatusBadge extends StatelessWidget {
   Widget build(BuildContext context) => switch (status) {
     ConnectionStatus.connected => const StatusBadge(
       label: '已连接',
-      color: Color(0xFF168664),
-      backgroundColor: Color(0xFFE4F5ED),
+      color: PveTheme.onlineText,
+      dotColor: PveTheme.onlineDot,
+      backgroundColor: PveTheme.onlineSoft,
     ),
     ConnectionStatus.checking => const StatusBadge(
       label: '检测中',
-      color: Color(0xFF3448C8),
+      color: PveTheme.infoText,
+      dotColor: PveTheme.infoDot,
+      backgroundColor: PveTheme.infoSoft,
+      spinning: true,
     ),
     ConnectionStatus.reconnecting => const StatusBadge(
       label: '重连中',
-      color: Color(0xFF3448C8),
-      backgroundColor: Color(0xFFE9EDFF),
+      color: PveTheme.infoText,
+      dotColor: PveTheme.infoDot,
+      backgroundColor: PveTheme.infoSoft,
+      spinning: true,
     ),
     ConnectionStatus.authenticationRequired => const StatusBadge(
       label: '需登录',
-      color: Color(0xFFB54708),
+      color: PveTheme.warnText,
+      dotColor: PveTheme.warnDot,
+      backgroundColor: PveTheme.warnSoft,
     ),
     ConnectionStatus.networkUnavailable => const StatusBadge(
-      label: '网络不可达',
-      color: Color(0xFFB42318),
+      label: '离线',
+      color: PveTheme.offlineText,
+      dotColor: PveTheme.offlineDot,
+      backgroundColor: PveTheme.offlineSoft,
     ),
     ConnectionStatus.certificateRequired => const StatusBadge(
       label: '证书待确认',
-      color: Color(0xFFB54708),
+      color: PveTheme.warnText,
+      dotColor: PveTheme.warnDot,
+      backgroundColor: PveTheme.warnSoft,
     ),
     ConnectionStatus.error => const StatusBadge(
       label: '异常',
-      color: Color(0xFFB42318),
+      color: PveTheme.offlineText,
+      dotColor: PveTheme.offlineDot,
+      backgroundColor: PveTheme.offlineSoft,
     ),
     ConnectionStatus.unknown => const StatusBadge(
       label: '未检测',
-      color: Color(0xFF8D98AD),
+      color: PveTheme.secondaryText,
+      dotColor: PveTheme.hintText,
+      backgroundColor: PveTheme.subtleSurface,
     ),
   };
 }
@@ -166,24 +202,33 @@ class CertificateStatusBadge extends StatelessWidget {
   Widget build(BuildContext context) => switch (status) {
     CertificateStatus.systemTrusted => const StatusBadge(
       label: '系统信任',
-      color: Color(0xFF168664),
-      backgroundColor: Color(0xFFE4F5ED),
+      color: PveTheme.onlineText,
+      dotColor: PveTheme.onlineDot,
+      backgroundColor: PveTheme.onlineSoft,
     ),
     CertificateStatus.pinned => const StatusBadge(
       label: '指纹已固定',
-      color: Color(0xFF3448C8),
+      color: PveTheme.infoText,
+      dotColor: PveTheme.infoDot,
+      backgroundColor: PveTheme.infoSoft,
     ),
     CertificateStatus.untrusted => const StatusBadge(
       label: '未信任',
-      color: Color(0xFFB54708),
+      color: PveTheme.warnText,
+      dotColor: PveTheme.warnDot,
+      backgroundColor: PveTheme.warnSoft,
     ),
     CertificateStatus.changed => const StatusBadge(
       label: '证书已变化',
-      color: Color(0xFFB42318),
+      color: PveTheme.offlineText,
+      dotColor: PveTheme.offlineDot,
+      backgroundColor: PveTheme.offlineSoft,
     ),
     CertificateStatus.unknown => const StatusBadge(
       label: '未检测',
-      color: Color(0xFF8D98AD),
+      color: PveTheme.secondaryText,
+      dotColor: PveTheme.hintText,
+      backgroundColor: PveTheme.subtleSurface,
     ),
   };
 }

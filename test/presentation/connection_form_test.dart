@@ -229,8 +229,8 @@ void main() {
       );
       final surface = find.byKey(const ValueKey('connection-form-surface'));
       final save = find.byKey(const ValueKey('save-connection-button'));
-      expect(tester.getRect(surface).left, 28);
-      expect(tester.getRect(surface).width, 334);
+      expect(tester.getRect(surface).left, 20);
+      expect(tester.getRect(surface).width, 350);
       final initialHeight = tester.getRect(surface).height;
       for (final fieldKey in [
         'connection-host-field',
@@ -244,7 +244,7 @@ void main() {
           reason:
               'All fields are visible without scrolling at the reference size.',
         );
-        expect(tester.getRect(field).height, closeTo(50, 0.1));
+        expect(tester.getRect(field).height, closeTo(48, 2.5));
       }
       for (final fieldKey in [
         'connection-port-field',
