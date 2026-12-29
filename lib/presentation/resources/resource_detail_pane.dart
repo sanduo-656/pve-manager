@@ -192,52 +192,44 @@ class _ResourceMetrics extends StatelessWidget {
   const _ResourceMetrics({required this.resource});
   final ResourceViewModel resource;
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Expanded(
-        child: InventoryMetric(
-          label: 'CPU',
-          value: normalizedProgress(resource.cpuUsage) == null
-              ? '—'
-              : '${(normalizedProgress(resource.cpuUsage)! * 100).toStringAsFixed(1)}%',
-          description: '实时使用率',
-          progress: resource.cpuUsage,
-        ),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        child: InventoryMetric(
-          label: '内存',
-          value:
-              resource.memoryUsedBytes == null || resource.memoryUsedBytes! < 0
-              ? '—'
-              : (memoryFraction(
-                          resource.memoryUsedBytes,
-                          resource.memoryTotalBytes,
-                        ) ??
-                        0) >=
-                    .95
-              ? formatPercent(
-                  memoryFraction(
-                    resource.memoryUsedBytes,
-                    resource.memoryTotalBytes,
-                  ),
-                )
-              : formatBytes(resource.memoryUsedBytes!),
-          description:
-              resource.memoryTotalBytes == null ||
-                  resource.memoryTotalBytes! <= 0
-              ? '总容量未知'
-              : '共 ${formatMemoryCapacity(resource.memoryTotalBytes!)}',
-          progress: memoryFraction(
-            resource.memoryUsedBytes,
-            resource.memoryTotalBytes,
+  Widget build(BuildContext context) => IntrinsicHeight(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: InventoryMetric(
+            label: 'CPU',
+            value: normalizedProgress(resource.cpuUsage) == null
+                ? '—'
+                : '${(normalizedProgress(resource.cpuUsage)! * 100).toStringAsFixed(1)}%',
+            description: '实时使用率',
+            progress: resource.cpuUsage,
           ),
-          secondary: true,
         ),
-      ),
-    ],
+        const SizedBox(width: 12),
+        Expanded(
+          child: InventoryMetric(
+            label: '内存',
+            value: formatPercent(
+              memoryFraction(
+                resource.memoryUsedBytes,
+                resource.memoryTotalBytes,
+              ),
+            ),
+            description:
+                resource.memoryTotalBytes == null ||
+                    resource.memoryTotalBytes! <= 0
+                ? '总容量未知'
+                : '共 ${formatMemoryCapacity(resource.memoryTotalBytes!)}',
+            progress: memoryFraction(
+              resource.memoryUsedBytes,
+              resource.memoryTotalBytes,
+            ),
+            secondary: true,
+          ),
+        ),
+      ],
+    ),
   );
 }
 

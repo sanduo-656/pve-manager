@@ -14,6 +14,7 @@ import 'package:pve_manager/features/connections/data/connection_store.dart';
 import 'package:pve_manager/features/connections/domain/connection_profile.dart';
 import 'package:pve_manager/features/nodes/domain/cluster_identity.dart';
 import 'package:pve_manager/presentation/view_models.dart';
+import 'package:pve_manager/presentation/widgets/inventory_widgets.dart';
 
 import '../support/rt2w7_acceptance.dart' show loadRt2w7Fonts, captureRt2w7Png;
 
@@ -403,7 +404,8 @@ void main() {
       }
       await capture('resources');
       expect(find.text('v0.6.1'), findsOneWidget);
-      expect(find.textContaining('+12'), findsNothing);
+      expect(find.textContaining('+13'), findsNothing);
+      expect(find.textContaining('build 13'), findsNothing);
       if (size.width != 320) {
         expect(find.text('pve1 · 2 台资源'), findsOneWidget);
       }
@@ -448,16 +450,47 @@ void main() {
       await capture('resource-detail');
       expect(find.text('主控主机 A (机房) · pve1 / VM 100'), findsOneWidget);
       expect(c.selectedResource?.guestId, '100');
-      expect(find.text('接近满载'), findsOneWidget);
+      void checkMetrics(int percent) {
+        final cards = find.byType(InventoryMetric);
+        expect(cards, findsNWidgets(2));
+        expect(
+          tester.getSize(cards.first).height,
+          tester.getSize(cards.last).height,
+        );
+        expect(
+          find.descendant(of: cards.last, matching: find.text('$percent%')),
+          findsOneWidget,
+        );
+        expect(find.text('接近满载'), findsNothing);
+        final tracks = tester
+            .widgetList<InventoryTrack>(find.byType(InventoryTrack))
+            .where((bar) => bar.secondary && bar.progress == percent / 100);
+        expect(tracks, isNotEmpty);
+        for (final track in tracks) {
+          final boxes = tester.widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byWidget(track),
+              matching: find.byType(DecoratedBox),
+            ),
+          );
+          expect(
+            boxes.any(
+              (box) =>
+                  (box.decoration as BoxDecoration).color ==
+                  const Color(0xFF0D9488),
+            ),
+            isTrue,
+          );
+        }
+      }
+
+      checkMetrics(100);
       if (size.width == 390) {
         for (final percent in [95, 94]) {
           lab.memory = percent;
           await c.refreshAll();
           await tester.pumpAndSettle();
-          expect(
-            find.text('接近满载'),
-            percent == 95 ? findsOneWidget : findsNothing,
-          );
+          checkMetrics(percent);
         }
       }
       c.setSection(AppSection.connections);

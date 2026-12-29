@@ -691,9 +691,7 @@ class InventoryTrack extends StatelessWidget {
               height: detail ? 6 : 4,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: secondary && (progress ?? 0) >= 0.95
-                      ? const Color(0xFFD97706)
-                      : secondary
+                  color: secondary
                       ? const Color(0xFF0D9488)
                       : const Color(0xFF4F63D8),
                   borderRadius: BorderRadius.circular(99),
@@ -713,12 +711,10 @@ class InventorySurface extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(18),
     this.radius = 16,
-    this.borderColor = inventoryBorder,
   });
   final Widget child;
   final EdgeInsets padding;
   final double radius;
-  final Color borderColor;
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
@@ -730,7 +726,7 @@ class InventorySurface extends StatelessWidget {
     ),
     foregroundDecoration: BoxDecoration(
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: borderColor),
+      border: Border.all(color: inventoryBorder),
     ),
     child: child,
   );
@@ -754,9 +750,6 @@ class InventoryMetric extends StatelessWidget {
   Widget build(BuildContext context) => InventorySurface(
     padding: const EdgeInsets.all(18),
     radius: 18,
-    borderColor: secondary && (progress ?? 0) >= .95
-        ? const Color(0xFFFBBF24)
-        : inventoryBorder,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -796,14 +789,6 @@ class InventoryMetric extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         InventoryTrack(progress: progress, secondary: secondary, detail: true),
-        if (secondary && (progress ?? 0) >= 0.95)
-          const Chip(
-            label: Text(
-              '接近满载',
-              style: TextStyle(color: Color(0xFF92400E), fontSize: 11),
-            ),
-            backgroundColor: Color(0xFFFEF3C7),
-          ),
       ],
     ),
   );
