@@ -278,12 +278,15 @@ class AppController extends ChangeNotifier {
 
   bool _preferredSource(String id) => _sources.any((p) => p.id == id);
   String _alias(ConnectionProfile p, String node) {
-    if (!_identities.containsKey(p.id)) return p.name;
-    return _peers(p.id)
-            .where((e) => _identities[e.id]?.localNode == node)
-            .firstOrNull
-            ?.name ??
-        '';
+    final owner = _identities.containsKey(p.id)
+        ? _peers(
+            p.id,
+          ).where((e) => _identities[e.id]?.localNode == node).firstOrNull
+        : p;
+    if (owner == null || owner.name == owner.host || owner.name == node) {
+      return '';
+    }
+    return owner.name;
   }
 
   String _physicalId(String id, String node) => '${_peers(id).first.id}:$node';
@@ -301,11 +304,12 @@ class AppController extends ChangeNotifier {
 
       for (final name in names) {
         final node = nodes[name];
+        final alias = _alias(profileById(id)!, name);
         result.add(
           HostViewModel(
             id: _physicalId(id, name),
-            alias: name,
-            endpoint: _alias(profileById(id)!, name),
+            alias: alias.isEmpty ? name : alias,
+            endpoint: alias.isEmpty ? '' : name,
             status: node?.status == PveNodeStatus.offline
                 ? ConnectionStatus.networkUnavailable
                 : host.status,

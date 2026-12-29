@@ -66,7 +66,7 @@ class ResourceDetailPane extends StatelessWidget {
                       border: Border.all(color: PveTheme.cardBorder),
                     ),
                     child: Text(
-                      '${current.nodeName}${current.connectionName.isEmpty ? '' : ' · ${current.connectionName}'} / ${current.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${current.guestId}',
+                      '${current.hostLabel} / ${current.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${current.guestId}',
                       style: inventoryText(
                         11.5,
                         weight: FontWeight.w600,
@@ -143,7 +143,10 @@ class ResourceDetailPane extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 15),
-                    InventoryMetadataRow(label: '节点', value: current.nodeName),
+                    InventoryMetadataRow(
+                      label: '所在物理机',
+                      value: current.hostLabel,
+                    ),
                     const SizedBox(height: 15),
                     InventoryMetadataRow(
                       label: '资源 ID',
@@ -155,11 +158,6 @@ class ResourceDetailPane extends StatelessWidget {
                       value: current.kind == ResourceKind.qemu
                           ? 'QEMU 虚拟机'
                           : 'LXC 容器',
-                    ),
-                    const SizedBox(height: 15),
-                    InventoryMetadataRow(
-                      label: '所属连接',
-                      value: current.connectionName,
                     ),
                   ],
                 ),

@@ -124,6 +124,9 @@ class ResourceCapabilitiesViewModel {
 }
 
 class ResourceViewModel {
+  String get hostLabel => connectionName.isEmpty || connectionName == nodeName
+      ? nodeName
+      : '$connectionName · $nodeName';
   final String? physicalId;
   String get groupId => physicalId ?? connectionId;
   const ResourceViewModel({
@@ -217,6 +220,8 @@ class NodeCapabilitiesViewModel {
 }
 
 class NodeViewModel {
+  bool get hasAlias => connectionName.isNotEmpty && connectionName != name;
+  String get title => hasAlias ? connectionName : name;
   final int? guestCount;
   final bool hasContainers;
   const NodeViewModel({

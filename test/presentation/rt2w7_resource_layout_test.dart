@@ -88,7 +88,8 @@ void main() {
     expect(metrics, findsNWidgets(2));
     expect(tester.getSize(metrics.at(0)).width, 167);
     expect(tester.getSize(metrics.at(1)).width, 167);
-    expect(find.text('家庭实验室'), findsWidgets);
+    expect(find.text('家庭实验室 · pve-01 / VM 101'), findsOneWidget);
+    expect(find.text('家庭实验室 · pve-01'), findsOneWidget);
     expect(
       tester.getSize(find.widgetWithText(FilledButton, '打开控制台')).height,
       50,

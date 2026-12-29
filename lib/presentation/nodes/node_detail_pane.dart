@@ -58,57 +58,6 @@ class NodeDetailPane extends StatelessWidget {
                 backLabel: '返回节点列表',
                 onBack: onBack,
               ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: PveTheme.cardBorder),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: const BoxDecoration(
-                            color: PveTheme.primaryBlue,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            current.connectionName,
-                            style: inventoryText(
-                              11.5,
-                              weight: FontWeight.w600,
-                              color: PveTheme.bodyText,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    '/  ${current.name}',
-                    style: inventoryText(
-                      12,
-                      numeric: true,
-                      color: PveTheme.secondaryText,
-                    ),
-                  ),
-                ],
-              ),
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -123,8 +72,8 @@ class NodeDetailPane extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          current.name,
-                          maxLines: 1,
+                          current.title,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: inventoryText(
                             22,
@@ -139,7 +88,9 @@ class NodeDetailPane extends StatelessWidget {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Proxmox VE 宿主节点',
+                                current.hasAlias
+                                    ? current.name
+                                    : 'Proxmox VE 宿主节点',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: inventoryText(
@@ -250,11 +201,13 @@ class NodeDetailPane extends StatelessWidget {
                     const SizedBox(height: 15),
                     InventoryMetadataRow(label: '节点', value: current.name),
                     const SizedBox(height: 15),
-                    InventoryMetadataRow(
-                      label: '所属连接',
-                      value: current.connectionName,
-                    ),
-                    const SizedBox(height: 15),
+                    if (current.hasAlias) ...[
+                      InventoryMetadataRow(
+                        label: '所属连接',
+                        value: current.connectionName,
+                      ),
+                      const SizedBox(height: 15),
+                    ],
                     InventoryMetadataRow(
                       label: '运行时间',
                       value: _formatDuration(current.uptime),

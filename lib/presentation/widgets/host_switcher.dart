@@ -420,7 +420,7 @@ class _HostPickerSheetState extends State<_HostPickerSheet> {
               padding: const WidgetStatePropertyAll(
                 EdgeInsets.symmetric(horizontal: 10),
               ),
-              hintText: '搜索主机名称或地址',
+              hintText: '搜索别名、节点名或地址',
               leading: const PveIcon(
                 PveIconName.search,
                 size: 16,

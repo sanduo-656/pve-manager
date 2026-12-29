@@ -286,9 +286,9 @@ class _NodeRow extends StatelessWidget {
     if (uptime == null) return '';
     final days = uptime.inDays;
     final hours = uptime.inHours.remainder(24);
-    if (days > 0) return ' · 已运行 $days 天';
-    if (hours > 0) return ' · 已运行 $hours 小时';
-    return ' · 已运行 ${uptime.inMinutes} 分钟';
+    if (days > 0) return '已运行 $days 天';
+    if (hours > 0) return '已运行 $hours 小时';
+    return '已运行 ${uptime.inMinutes} 分钟';
   }
 
   @override
@@ -314,14 +314,13 @@ class _NodeRow extends StatelessWidget {
                         runSpacing: 3,
                         children: [
                           Text(
-                            node.name,
+                            node.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: inventoryText(
-                              13.5,
-                              numeric: true,
+                              16,
                               color: PveTheme.textColor,
-                              weight: FontWeight.w600,
+                              weight: FontWeight.w700,
                             ),
                           ),
                           if (node.guestCount != null)
@@ -350,7 +349,10 @@ class _NodeRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${node.connectionName}${_uptimeText(node.uptime)}',
+                        [
+                          if (node.hasAlias) node.name,
+                          _uptimeText(node.uptime),
+                        ].where((s) => s.isNotEmpty).join(' · '),
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: inventoryText(11, color: PveTheme.secondaryText),

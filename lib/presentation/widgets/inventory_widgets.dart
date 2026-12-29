@@ -156,7 +156,7 @@ class _HostFilterChip extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 34),
+          constraints: const BoxConstraints(minHeight: 34, maxWidth: 210),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             border: Border.all(
@@ -189,12 +189,16 @@ class _HostFilterChip extends StatelessWidget {
                   ),
                 const SizedBox(width: 6),
               ],
-              Text(
-                label,
-                style: inventoryText(
-                  12,
-                  color: selected ? Colors.white : PveTheme.bodyText,
-                  weight: selected ? FontWeight.w600 : FontWeight.w500,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: inventoryText(
+                    12,
+                    color: selected ? Colors.white : PveTheme.bodyText,
+                    weight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
                 ),
               ),
             ],

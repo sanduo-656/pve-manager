@@ -588,10 +588,10 @@ class _ResourceHostGroup extends StatelessWidget {
                             children: [
                               Text(
                                 host.name,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: inventoryText(
-                                  13,
+                                  16,
                                   weight: FontWeight.w700,
                                   color: PveTheme.textColor,
                                 ),

@@ -248,6 +248,39 @@ void main() {
       expect(c.resourceViewModels, hasLength(4));
     },
   );
+  testWidgets(
+    'picker searches aliases and member names, unlinked node is shown once',
+    (tester) async {
+      final lab = _Lab(mixed: true);
+      await lab.init();
+      final c = lab.controller;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appControllerProvider.overrideWith((ref) => c)],
+          child: const PveManagerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        c.physicalHosts.singleWhere((h) => h.alias == 'pve3').endpoint,
+        isEmpty,
+      );
+      await tester.tap(find.byKey(const ValueKey('host-picker-trigger')));
+      await tester.pumpAndSettle();
+      for (final query in ['备用主机', 'pve2']) {
+        await tester.enterText(find.byType(SearchBar).last, query);
+        await tester.pumpAndSettle();
+        expect(find.text('备用主机 B (总控室)').hitTestable(), findsOneWidget);
+      }
+      await tester.tap(find.text('备用主机 B (总控室)').hitTestable());
+      await tester.pumpAndSettle();
+      expect(
+        c.resourceFilter.connectionId,
+        c.physicalHosts.singleWhere((h) => h.endpoint == 'pve2').id,
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
   test(
     'a shutdown confirmed before migration cannot target the new node',
     () async {
@@ -369,8 +402,13 @@ void main() {
         );
       }
       await capture('resources');
-      expect(find.text('pve1 · 2'), findsOneWidget);
-      expect(find.text('pve2 · 0'), findsOneWidget);
+      expect(find.text('v0.6.1'), findsOneWidget);
+      expect(find.textContaining('+12'), findsNothing);
+      if (size.width != 320) {
+        expect(find.text('pve1 · 2 台资源'), findsOneWidget);
+      }
+      expect(find.text('主控主机 A (机房) · 2'), findsOneWidget);
+      expect(find.text('备用主机 B (总控室) · 0'), findsOneWidget);
       if (size.width == 320) {
         await tester.drag(
           find.byType(CustomScrollView).first,
@@ -380,7 +418,7 @@ void main() {
       }
       expect(find.text('暂无虚拟机或容器 · 当前空闲'), findsOneWidget);
       if (size.width == 390) {
-        await tester.tap(find.text('pve2 · 0'));
+        await tester.tap(find.text('备用主机 B (总控室) · 0'));
         await tester.pumpAndSettle();
         expect(find.text('WindowsServer2019'), findsNothing);
         expect(find.text('显示 0 / 0 台资源'), findsOneWidget);
@@ -397,15 +435,18 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(find.text('空闲 · 0 台'), findsOneWidget);
-      await tester.ensureVisible(find.text('pve1'));
-      await tester.tap(find.text('pve1'));
+      await tester.ensureVisible(find.text('主控主机 A (机房)'));
+      await tester.tap(find.text('主控主机 A (机房)'));
       await capture('node-detail');
+      expect(find.text('pve1'), findsWidgets);
+      expect(find.text('主控主机 A (机房)'), findsWidgets);
       expect(find.text('本机上的虚拟机 / 容器（2）'), findsOneWidget);
       final row = find.text('WindowsServer2019');
       await tester.ensureVisible(row);
       await tester.pumpAndSettle();
       await tester.tap(row);
       await capture('resource-detail');
+      expect(find.text('主控主机 A (机房) · pve1 / VM 100'), findsOneWidget);
       expect(c.selectedResource?.guestId, '100');
       expect(find.text('接近满载'), findsOneWidget);
       if (size.width == 390) {
