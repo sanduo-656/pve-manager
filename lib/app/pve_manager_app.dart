@@ -397,20 +397,27 @@ class _ResourcesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resources = controller.resourceViewModels;
+    final hosts = controller.physicalHosts;
+    final route = controller.routeFor(controller.resourceFilter.connectionId);
     final selected = controller.selectedResource;
     return AdaptiveMasterDetail(
       showDetailOnCompact: selected != null,
       master: ResourceListPane(
-        lastUpdatedAt: controller.lastUpdatedAtFor(
-          controller.resourceFilter.connectionId,
-        ),
-        connectionOnline: controller.connectionIsOnline(
-          controller.resourceFilter.connectionId,
-        ),
-        onReconnectConnection: controller.reconnectConnection,
+        lastUpdatedAt: controller.lastUpdatedAtFor(route),
+        connectionOnline: controller.connectionIsOnline(route),
+        onReconnectConnection: (id) =>
+            controller.reconnectConnection(controller.routeFor(id)!),
         resources: resources,
-        connections: controller.connectionOptions,
-        hosts: controller.hostViewModels,
+        connections: [
+          for (final h in hosts)
+            ConnectionOptionViewModel(
+              id: h.id,
+              name: h.alias,
+              status: h.status,
+            ),
+        ],
+        hosts: hosts,
+        physical: true,
         filter: controller.resourceFilter,
         onFilterChanged: controller.setResourceFilter,
         onResourceSelected: controller.selectResource,
@@ -420,7 +427,7 @@ class _ResourcesPage extends StatelessWidget {
             .where(
               (e) =>
                   controller.resourceFilter.connectionId == null ||
-                  e.connectionId == controller.resourceFilter.connectionId,
+                  e.connectionId == route,
             )
             .toList(),
         onStateAction: () => _openConnections(context, controller),
@@ -488,6 +495,18 @@ class _NodesPage extends StatelessWidget {
       ),
       detail: NodeDetailPane(
         node: selected,
+        guests: controller.resourceViewModels
+            .where(
+              (r) =>
+                  r.connectionId == selected?.connectionId &&
+                  r.nodeName == selected?.name,
+            )
+            .toList(),
+        onGuestSelected: (r) {
+          controller.setResourceFilter(const ResourceFilterViewModel());
+          controller.selectResource(r);
+          controller.setSection(AppSection.resources);
+        },
         monitoring: controller.selectedNodeMonitoring,
         onMonitoringTimeframeChanged: controller.setNodeMonitoringTimeframe,
         onRefreshMonitoring: () =>

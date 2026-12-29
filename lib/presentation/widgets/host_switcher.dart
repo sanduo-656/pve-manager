@@ -105,9 +105,11 @@ class HostSwitcherLine extends StatelessWidget {
     this.hosts = const [],
     this.lastUpdatedAt,
     this.countLabelForHost,
+    this.resourceCount,
   });
 
   final Key menuKey;
+  final int? resourceCount;
   final List<ConnectionOptionViewModel> connections;
   final List<HostViewModel> hosts;
   final String? selectedConnectionId;
@@ -127,10 +129,13 @@ class HostSwitcherLine extends StatelessWidget {
             (connections.length == 1 ? connections.first.id : 'all'),
         items: {
           if (connections.length > 1) 'all': '全部(${connections.length})',
-          for (final c in connections) c.id: c.name,
+          for (final c in connections)
+            c.id: resourceCount == null
+                ? c.name
+                : '${c.name} · ${countLabelForHost!(c.id).split(' ').first}',
         },
         statuses: {for (final c in connections) c.id: c.status.name},
-        allLabel: '全部 · ${connections.length}',
+        allLabel: '全部 · ${resourceCount ?? connections.length}',
         online: online,
         lastUpdatedAt: lastUpdatedAt,
         summaryText: summary,
@@ -152,13 +157,15 @@ class HostSwitcherLine extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             _SwitcherPill(
-              label: '全部 · ${connections.length}',
+              label: '全部 · ${resourceCount ?? connections.length}',
               selected: selectedConnectionId == null,
               onTap: () => onChanged(null),
             ),
             _SwitcherPill(
               key: const ValueKey('host-picker-trigger'),
-              label: selectedHost?.name ?? '选择主机',
+              label:
+                  selectedHost?.name ??
+                  (resourceCount == null ? '选择主机' : '选择物理机'),
               selected: selectedHost != null,
               dotColor: selectedHost == null
                   ? null
@@ -515,7 +522,9 @@ class _PickerRow extends StatelessWidget {
                     style: inventoryText(
                       13.5,
                       weight: FontWeight.w600,
-                      color: selected ? PveTheme.primaryBlue : PveTheme.textColor,
+                      color: selected
+                          ? PveTheme.primaryBlue
+                          : PveTheme.textColor,
                     ),
                   ),
                   if (subtitle.isNotEmpty) ...[
@@ -534,10 +543,7 @@ class _PickerRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (trailing != null) ...[
-              const SizedBox(width: 8),
-              trailing!,
-            ],
+            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
             if (selected) ...[
               const SizedBox(width: 8),
               const PveIcon(

@@ -237,162 +237,162 @@ class InventoryOverview extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       boxShadow: PveTheme.heroShadow,
     ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final stacked =
-              constraints.maxWidth < 250 ||
-              MediaQuery.textScalerOf(context).scale(1) > 1.35;
-          final totalBlock = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                maxLines: stacked ? 2 : 1,
-                overflow: TextOverflow.ellipsis,
-                style: inventoryText(
-                  12,
-                  color: const Color(0xFFCBD5E1),
-                  weight: FontWeight.w500,
-                ),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked =
+            constraints.maxWidth < 250 ||
+            MediaQuery.textScalerOf(context).scale(1) > 1.35;
+        final totalBlock = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              title,
+              maxLines: stacked ? 2 : 1,
+              overflow: TextOverflow.ellipsis,
+              style: inventoryText(
+                12,
+                color: const Color(0xFFCBD5E1),
+                weight: FontWeight.w500,
               ),
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.end,
-                children: [
-                  Text(
-                    '$total',
-                    style: inventoryText(
-                      34,
-                      numeric: true,
-                      weight: FontWeight.w700,
-                      color: Colors.white,
-                      height: 38 / 34,
-                      letterSpacing: -0.8,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      unit,
-                      style: inventoryText(12, color: const Color(0xFFCBD5E1)),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          );
-          Widget statRow(int i) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _breakdownDotColor(counts.keys.elementAt(i)),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                counts.keys.elementAt(i),
-                style: inventoryText(
-                  11.5,
-                  color: _breakdownTextColor(counts.keys.elementAt(i)),
-                ),
-              ),
-              const SizedBox(width: 7),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 20),
-                child: Text(
-                  '${counts.values.elementAt(i)}',
-                  textAlign: TextAlign.right,
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                Text(
+                  '$total',
                   style: inventoryText(
-                    13,
+                    34,
                     numeric: true,
                     weight: FontWeight.w700,
-                    color: _breakdownValueColor(counts.keys.elementAt(i)),
-                    height: 16 / 13,
+                    color: Colors.white,
+                    height: 38 / 34,
+                    letterSpacing: -0.8,
                   ),
                 ),
-              ),
-            ],
-          );
-          final breakdown = stacked
-              ? Wrap(
-                  spacing: 14,
-                  runSpacing: 6,
-                  children: [for (var i = 0; i < counts.length; i++) statRow(i)],
-                )
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    for (var i = 0; i < counts.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 5),
-                      statRow(i),
-                    ],
-                  ],
-                );
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (stacked) ...[
-                totalBlock,
-                const SizedBox(height: 12),
-                breakdown,
-              ] else
-                Row(
-                  children: [
-                    Expanded(child: totalBlock),
-                    const SizedBox(width: 12),
-                    breakdown,
-                  ],
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    unit,
+                    style: inventoryText(12, color: const Color(0xFFCBD5E1)),
+                  ),
                 ),
-              if (showMetrics) ...[
-                const SizedBox(height: 14),
-                stacked
-                    ? Column(
-                        children: [
-                          _HeroMetricBar(
+              ],
+            ),
+          ],
+        );
+        Widget statRow(int i) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: _breakdownDotColor(counts.keys.elementAt(i)),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              counts.keys.elementAt(i),
+              style: inventoryText(
+                11.5,
+                color: _breakdownTextColor(counts.keys.elementAt(i)),
+              ),
+            ),
+            const SizedBox(width: 7),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 20),
+              child: Text(
+                '${counts.values.elementAt(i)}',
+                textAlign: TextAlign.right,
+                style: inventoryText(
+                  13,
+                  numeric: true,
+                  weight: FontWeight.w700,
+                  color: _breakdownValueColor(counts.keys.elementAt(i)),
+                  height: 16 / 13,
+                ),
+              ),
+            ),
+          ],
+        );
+        final breakdown = stacked
+            ? Wrap(
+                spacing: 14,
+                runSpacing: 6,
+                children: [for (var i = 0; i < counts.length; i++) statRow(i)],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < counts.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 5),
+                    statRow(i),
+                  ],
+                ],
+              );
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (stacked) ...[
+              totalBlock,
+              const SizedBox(height: 12),
+              breakdown,
+            ] else
+              Row(
+                children: [
+                  Expanded(child: totalBlock),
+                  const SizedBox(width: 12),
+                  breakdown,
+                ],
+              ),
+            if (showMetrics) ...[
+              const SizedBox(height: 14),
+              stacked
+                  ? Column(
+                      children: [
+                        _HeroMetricBar(
+                          label: '节点 CPU（在线）',
+                          value: cpuUsage,
+                          color: const Color(0xFF8CA2FF),
+                        ),
+                        const SizedBox(height: 10),
+                        _HeroMetricBar(
+                          label: '节点内存（在线）',
+                          value: memoryUsage,
+                          color: const Color(0xFF34D399),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: _HeroMetricBar(
                             label: '节点 CPU（在线）',
                             value: cpuUsage,
                             color: const Color(0xFF8CA2FF),
                           ),
-                          const SizedBox(height: 10),
-                          _HeroMetricBar(
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: _HeroMetricBar(
                             label: '节点内存（在线）',
                             value: memoryUsage,
                             color: const Color(0xFF34D399),
                           ),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          Expanded(
-                            child: _HeroMetricBar(
-                              label: '节点 CPU（在线）',
-                              value: cpuUsage,
-                              color: const Color(0xFF8CA2FF),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: _HeroMetricBar(
-                              label: '节点内存（在线）',
-                              value: memoryUsage,
-                              color: const Color(0xFF34D399),
-                            ),
-                          ),
-                        ],
-                      ),
-              ],
+                        ),
+                      ],
+                    ),
             ],
-          );
-        },
-      ),
+          ],
+        );
+      },
+    ),
   );
 
   Color _breakdownDotColor(String key) => switch (key) {
@@ -687,7 +687,9 @@ class InventoryTrack extends StatelessWidget {
               height: detail ? 6 : 4,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: secondary
+                  color: secondary && (progress ?? 0) >= 0.95
+                      ? const Color(0xFFD97706)
+                      : secondary
                       ? const Color(0xFF0D9488)
                       : const Color(0xFF4F63D8),
                   borderRadius: BorderRadius.circular(99),
@@ -707,10 +709,12 @@ class InventorySurface extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(18),
     this.radius = 16,
+    this.borderColor = inventoryBorder,
   });
   final Widget child;
   final EdgeInsets padding;
   final double radius;
+  final Color borderColor;
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
@@ -722,7 +726,7 @@ class InventorySurface extends StatelessWidget {
     ),
     foregroundDecoration: BoxDecoration(
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: inventoryBorder),
+      border: Border.all(color: borderColor),
     ),
     child: child,
   );
@@ -746,6 +750,9 @@ class InventoryMetric extends StatelessWidget {
   Widget build(BuildContext context) => InventorySurface(
     padding: const EdgeInsets.all(18),
     radius: 18,
+    borderColor: secondary && (progress ?? 0) >= .95
+        ? const Color(0xFFFBBF24)
+        : inventoryBorder,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -785,6 +792,14 @@ class InventoryMetric extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         InventoryTrack(progress: progress, secondary: secondary, detail: true),
+        if (secondary && (progress ?? 0) >= 0.95)
+          const Chip(
+            label: Text(
+              '接近满载',
+              style: TextStyle(color: Color(0xFF92400E), fontSize: 11),
+            ),
+            backgroundColor: Color(0xFFFEF3C7),
+          ),
       ],
     ),
   );

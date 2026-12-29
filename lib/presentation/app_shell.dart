@@ -32,7 +32,7 @@ class AppShell extends StatelessWidget {
     final textScaler = MediaQuery.textScalerOf(context);
     final subtitle = switch (selectedSection) {
       AppSection.resources => '你的基础设施，一目了然',
-      AppSection.nodes => '集群节点与运行状态',
+      AppSection.nodes => '点击物理机查看详情',
       AppSection.connections => '管理你的服务器连接',
     };
     final titleStyle = PveTheme.text(
@@ -296,7 +296,9 @@ class _NavigationItem extends StatelessWidget {
                   11,
                   16,
                   weight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: selected ? PveTheme.primaryBlue : PveTheme.secondaryText,
+                  color: selected
+                      ? PveTheme.primaryBlue
+                      : PveTheme.secondaryText,
                 ),
               ),
             ],

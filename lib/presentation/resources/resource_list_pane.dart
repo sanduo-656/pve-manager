@@ -20,6 +20,7 @@ class ResourceListPane extends StatefulWidget {
     required this.onFilterChanged,
     required this.onResourceSelected,
     this.hosts = const [],
+    this.physical = false,
     this.selectedResourceId,
     this.state = const PaneStateViewModel(),
     this.partialErrors = const [],
@@ -34,6 +35,7 @@ class ResourceListPane extends StatefulWidget {
   final List<ResourceViewModel> resources;
   final List<ConnectionOptionViewModel> connections;
   final List<HostViewModel> hosts;
+  final bool physical;
   final ResourceFilterViewModel filter;
   final ValueChanged<ResourceFilterViewModel> onFilterChanged;
   final ValueChanged<ResourceViewModel> onResourceSelected;
@@ -92,7 +94,7 @@ class _ResourceListPaneState extends State<ResourceListPane> {
             return false;
           }
           if (widget.filter.connectionId != null &&
-              resource.connectionId != widget.filter.connectionId) {
+              resource.groupId != widget.filter.connectionId) {
             return false;
           }
           if (query.isEmpty) return true;
@@ -111,7 +113,7 @@ class _ResourceListPaneState extends State<ResourceListPane> {
         .where(
           (r) =>
               widget.filter.connectionId == null ||
-              r.connectionId == widget.filter.connectionId,
+              r.groupId == widget.filter.connectionId,
         )
         .toList();
     final connectionValue =
@@ -131,6 +133,7 @@ class _ResourceListPaneState extends State<ResourceListPane> {
       widget.filter.connectionId,
     );
     final groupedMode =
+        widget.physical ||
         widget.filter.connectionId == null && widget.connections.length > 1;
     final allCollapsed =
         widget.connections.isNotEmpty &&
@@ -148,6 +151,9 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   HostSwitcherLine(
+                    resourceCount: widget.physical
+                        ? widget.resources.length
+                        : null,
                     menuKey: ValueKey(
                       'connection-${widget.filter.connectionId ?? 'all'}',
                     ),
@@ -157,7 +163,7 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                     online: online,
                     lastUpdatedAt: widget.lastUpdatedAt,
                     countLabelForHost: (id) =>
-                        '${widget.resources.where((r) => r.connectionId == id).length} 台资源',
+                        '${widget.resources.where((r) => r.groupId == id).length} 台资源',
                     onChanged: (v) => widget.onFilterChanged(
                       v == null
                           ? widget.filter.copyWith(clearConnection: true)
@@ -166,13 +172,20 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                   ),
                   const SizedBox(height: 14),
                   InventoryOverview(
-                    title: widget.filter.connectionId == null
+                    title: widget.physical && widget.filter.connectionId == null
+                        ? '${widget.connections.length} 台物理机'
+                        : widget.filter.connectionId == null
                         ? (widget.connections.length > 1
                               ? '全部主机 · ${widget.connections.length} 台'
                               : widget.connections.firstOrNull?.name ?? '全部资源')
                         : '${widget.connections.where((c) => c.id == widget.filter.connectionId).map((c) => c.name).firstOrNull ?? '主机'} · 资源',
                     total: scoped.length,
-                    unit: '台资源',
+                    unit:
+                        widget.physical &&
+                            scoped.isNotEmpty &&
+                            scoped.every((r) => r.kind == ResourceKind.qemu)
+                        ? '台虚拟机'
+                        : '台资源',
                     showMetrics: widget.hosts.isNotEmpty,
                     cpuUsage: aggregate.cpu,
                     memoryUsage: aggregate.memory,
@@ -324,7 +337,13 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                 ),
               ),
             ),
-          if (!widget.state.showsContent || visible.isEmpty)
+          if (!widget.state.showsContent ||
+              (visible.isEmpty &&
+                  !(widget.physical &&
+                      widget.connections.isNotEmpty &&
+                      widget.filter.query.isEmpty &&
+                      widget.filter.kind == null &&
+                      widget.filter.status == null)))
             SliverFillRemaining(
               hasScrollBody: false,
               child: PaneStateView(
@@ -341,7 +360,9 @@ class _ResourceListPaneState extends State<ResourceListPane> {
               ),
             )
           else ...[
-            if (groupedMode && widget.connections.length > inlineHostChipLimit)
+            if (widget.filter.connectionId == null &&
+                groupedMode &&
+                widget.connections.length > inlineHostChipLimit)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
@@ -389,12 +410,21 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                 child: groupedMode
                     ? Column(
                         children: [
-                          for (final host in widget.connections)
+                          for (final host in widget.connections.where(
+                            (h) =>
+                                widget.filter.connectionId == null ||
+                                h.id == widget.filter.connectionId,
+                          ))
                             _ResourceHostGroup(
                               host: host,
+                              idle:
+                                  widget.physical &&
+                                  !widget.resources.any(
+                                    (r) => r.groupId == host.id,
+                                  ),
                               hostModel: hostById[host.id],
                               resources: visible
-                                  .where((r) => r.connectionId == host.id)
+                                  .where((r) => r.groupId == host.id)
                                   .toList(),
                               collapsed: _collapsedHostIds.contains(host.id),
                               onToggleCollapse: () => setState(() {
@@ -498,6 +528,7 @@ class _ResourceListPaneState extends State<ResourceListPane> {
 class _ResourceHostGroup extends StatelessWidget {
   const _ResourceHostGroup({
     required this.host,
+    required this.idle,
     required this.resources,
     required this.selectedId,
     required this.onSelect,
@@ -508,6 +539,7 @@ class _ResourceHostGroup extends StatelessWidget {
   });
 
   final ConnectionOptionViewModel host;
+  final bool idle;
   final HostViewModel? hostModel;
   final List<ResourceViewModel> resources;
   final String? selectedId;
@@ -567,11 +599,10 @@ class _ResourceHostGroup extends StatelessWidget {
                               const SizedBox(height: 1),
                               Text(
                                 subtitle,
-                                maxLines: 1,
+                                maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
                                 style: inventoryText(
                                   11,
-                                  numeric: true,
                                   color: PveTheme.secondaryText,
                                 ),
                               ),
@@ -579,7 +610,8 @@ class _ResourceHostGroup extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        ConnectionStatusBadge(host.status),
+                        if (MediaQuery.textScalerOf(context).scale(12) < 20)
+                          ConnectionStatusBadge(host.status),
                         if (onRetry != null)
                           IconButton(
                             tooltip: '重试 ${host.name}',
@@ -660,6 +692,8 @@ class _ResourceHostGroup extends StatelessWidget {
                           ? '主机离线，暂无缓存资源'
                           : host.status == ConnectionStatus.reconnecting
                           ? '正在重连，请稍候…'
+                          : idle
+                          ? '暂无虚拟机或容器 · 当前空闲'
                           : '暂无匹配资源',
                       style: inventoryText(12, color: PveTheme.secondaryText),
                     ),

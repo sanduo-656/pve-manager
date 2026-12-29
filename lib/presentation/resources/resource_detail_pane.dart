@@ -65,35 +65,13 @@ class ResourceDetailPane extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: PveTheme.cardBorder),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: const BoxDecoration(
-                            color: PveTheme.primaryBlue,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          current.connectionName,
-                          style: inventoryText(
-                            11.5,
-                            weight: FontWeight.w600,
-                            color: PveTheme.bodyText,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    '/  ${current.nodeName}  /  ${current.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${current.guestId}',
-                    style: inventoryText(
-                      12,
-                      numeric: true,
-                      color: PveTheme.secondaryText,
+                    child: Text(
+                      '${current.nodeName}${current.connectionName.isEmpty ? '' : ' · ${current.connectionName}'} / ${current.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${current.guestId}',
+                      style: inventoryText(
+                        11.5,
+                        weight: FontWeight.w600,
+                        color: PveTheme.bodyText,
+                      ),
                     ),
                   ),
                 ],
@@ -236,6 +214,18 @@ class _ResourceMetrics extends StatelessWidget {
           value:
               resource.memoryUsedBytes == null || resource.memoryUsedBytes! < 0
               ? '—'
+              : (memoryFraction(
+                          resource.memoryUsedBytes,
+                          resource.memoryTotalBytes,
+                        ) ??
+                        0) >=
+                    .95
+              ? formatPercent(
+                  memoryFraction(
+                    resource.memoryUsedBytes,
+                    resource.memoryTotalBytes,
+                  ),
+                )
               : formatBytes(resource.memoryUsedBytes!),
           description:
               resource.memoryTotalBytes == null ||
@@ -310,7 +300,7 @@ class _ActionBar extends StatelessWidget {
                         context,
                         title: '关闭 ${resource.name}？',
                         message:
-                            '所属主机：${resource.connectionName} · 节点 ${resource.nodeName} · ${resource.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${resource.guestId}\n将向客户机发送正常关机请求。',
+                            '所属主机：${resource.connectionName} · 节点 ${resource.nodeName} · ${resource.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${resource.guestId} · ${resource.name}\n将向客户机发送正常关机请求。',
                         confirmLabel: '正常关机',
                         icon: PveIconName.power,
                         action: () => onShutdown!(resource),
@@ -333,7 +323,7 @@ class _ActionBar extends StatelessWidget {
                         context,
                         title: '重启 ${resource.name}？',
                         message:
-                            '所属主机：${resource.connectionName} · 节点 ${resource.nodeName} · ${resource.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${resource.guestId}\n将向客户机发送正常重启请求。',
+                            '所属主机：${resource.connectionName} · 节点 ${resource.nodeName} · ${resource.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${resource.guestId} · ${resource.name}\n将向客户机发送正常重启请求。',
                         confirmLabel: '重启',
                         icon: PveIconName.rotateCw,
                         action: () => onReboot!(resource),

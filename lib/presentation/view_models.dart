@@ -124,7 +124,10 @@ class ResourceCapabilitiesViewModel {
 }
 
 class ResourceViewModel {
+  final String? physicalId;
+  String get groupId => physicalId ?? connectionId;
   const ResourceViewModel({
+    this.physicalId,
     required this.id,
     required this.connectionId,
     required this.connectionName,
@@ -214,7 +217,11 @@ class NodeCapabilitiesViewModel {
 }
 
 class NodeViewModel {
+  final int? guestCount;
+  final bool hasContainers;
   const NodeViewModel({
+    this.guestCount,
+    this.hasContainers = false,
     required this.id,
     required this.connectionId,
     required this.connectionName,
@@ -320,7 +327,11 @@ class HostSnapshot {
 }
 
 class ConnectionViewModel {
+  final String? entryRole, localNode, groupKey;
   const ConnectionViewModel({
+    this.entryRole,
+    this.localNode,
+    this.groupKey,
     required this.id,
     required this.name,
     required this.host,

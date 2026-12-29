@@ -14,6 +14,8 @@ class NodeDetailPane extends StatelessWidget {
   const NodeDetailPane({
     super.key,
     required this.node,
+    this.guests = const [],
+    this.onGuestSelected,
     this.onBack,
     this.onShutdown,
     this.onReboot,
@@ -23,6 +25,8 @@ class NodeDetailPane extends StatelessWidget {
   });
 
   final NodeViewModel? node;
+  final List<ResourceViewModel> guests;
+  final ValueChanged<ResourceViewModel>? onGuestSelected;
   final VoidCallback? onBack;
   final NodeAction? onShutdown;
   final NodeAction? onReboot;
@@ -82,12 +86,14 @@ class NodeDetailPane extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          current.connectionName,
-                          style: inventoryText(
-                            11.5,
-                            weight: FontWeight.w600,
-                            color: PveTheme.bodyText,
+                        Flexible(
+                          child: Text(
+                            current.connectionName,
+                            style: inventoryText(
+                              11.5,
+                              weight: FontWeight.w600,
+                              color: PveTheme.bodyText,
+                            ),
                           ),
                         ),
                       ],
@@ -150,6 +156,67 @@ class NodeDetailPane extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 20),
+              if (onGuestSelected != null) ...[
+                _NodeMetrics(node: current),
+                const SizedBox(height: 12),
+                InventorySurface(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '本机上的虚拟机 / 容器（${guests.length}）',
+                        style: inventoryText(14, weight: FontWeight.w600),
+                      ),
+                      if (guests.isEmpty) const Text('暂无虚拟机或容器'),
+                      for (final guest in guests)
+                        InkWell(
+                          onTap: () => onGuestSelected!(guest),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Row(
+                              children: [
+                                if (MediaQuery.textScalerOf(context).scale(12) <
+                                    20) ...[
+                                  InventoryIcon(
+                                    icon: guest.kind == ResourceKind.qemu
+                                        ? PveIconName.monitor
+                                        : PveIconName.box,
+                                    size: 32,
+                                  ),
+                                  const SizedBox(width: 10),
+                                ],
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        guest.name,
+                                        style: inventoryText(14),
+                                      ),
+                                      Text(
+                                        '${guest.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${guest.guestId} · CPU ${formatPercent(guest.cpuUsage)} · 内存 ${formatPercent(memoryFraction(guest.memoryUsedBytes, guest.memoryTotalBytes))}',
+                                        style: inventoryText(
+                                          11,
+                                          color: PveTheme.secondaryText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                ResourceStatusBadge(
+                                  guest.status,
+                                  compact: true,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               if (monitoring != null) ...[
                 if (!current.capabilities.canAudit || !current.isOnline) ...[
                   _MonitoringAvailability(node: current),
@@ -165,7 +232,7 @@ class NodeDetailPane extends StatelessWidget {
                       ? onRefreshMonitoring
                       : null,
                 ),
-              ] else
+              ] else if (onGuestSelected == null)
                 _NodeMetrics(node: current),
               const SizedBox(height: 22),
               InventorySurface(

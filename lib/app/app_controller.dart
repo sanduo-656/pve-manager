@@ -10,6 +10,7 @@ import '../features/connections/data/connection_store.dart';
 import '../features/connections/domain/connection_profile.dart';
 import '../features/connections/domain/pve_session.dart';
 import '../features/nodes/domain/pve_node.dart';
+import '../features/nodes/domain/cluster_identity.dart';
 import '../features/nodes/domain/pve_node_metrics.dart';
 import '../features/resources/domain/pve_permissions.dart';
 import '../features/resources/domain/pve_resource.dart';
@@ -181,8 +182,9 @@ class AppController extends ChangeNotifier {
       .where((task) => task.nodeId == nodeId)
       .firstOrNull;
 
-  bool _nodeIsBusy(String connectionId, String node) =>
-      _nodeActions.containsKey('$connectionId:$node');
+  bool _nodeIsBusy(String connectionId, String node) => _peers(
+    connectionId,
+  ).any((p) => _nodeActions.containsKey('${p.id}:$node'));
 
   bool _resourceSampleIsStale(PveResource resource) =>
       _resourceRefreshErrors.contains(resource.connectionId) ||
@@ -251,36 +253,130 @@ class AppController extends ChangeNotifier {
       )
       .toList(growable: false);
 
-  List<ConnectionViewModel> get connectionViewModels => _profiles
-      .map((profile) {
-        final status =
-            _connectionStatuses[profile.id] ?? ConnectionStatus.unknown;
-        final pin = _certificatePins[profile.id];
-        final certificateError = _certificateErrors[profile.id];
-        final certificateStatus =
-            certificateError is PveCertificateMismatchException
-            ? CertificateStatus.changed
-            : certificateError != null
-            ? CertificateStatus.untrusted
-            : pin != null
-            ? CertificateStatus.pinned
-            : status == ConnectionStatus.connected
-            ? CertificateStatus.systemTrusted
-            : CertificateStatus.unknown;
-        return ConnectionViewModel(
-          id: profile.id,
-          name: profile.name,
-          host: profile.host,
-          port: profile.port,
-          username: profile.username,
-          realm: profile.realm,
-          status: status,
-          certificateStatus: certificateStatus,
-          rememberPassword: profile.rememberPassword,
-          detail: _connectionDetails[profile.id],
+  final _identities = <String, ClusterIdentity>{};
+  final _preferred = <String, String>{};
+  String _scope(String id) => _identities[id]?.key ?? id;
+  List<ConnectionProfile> _peers(String id) =>
+      _profiles.where((p) => _scope(p.id) == _scope(id)).toList();
+
+  // Keep operations bound to their authenticated route. Only one snapshot
+  // per scope can supply inventory, even during a migration.
+  Iterable<ConnectionProfile> get _sources sync* {
+    final seen = <String>{};
+    for (final p in _profiles) {
+      final key = _scope(p.id);
+      if (!seen.add(key)) continue;
+      if (!_identities.containsKey(p.id)) {
+        yield p;
+        continue;
+      }
+      final peers = _peers(p.id);
+      yield peers.where((e) => e.id == _preferred[key]).firstOrNull ??
+          peers.first;
+    }
+  }
+
+  bool _preferredSource(String id) => _sources.any((p) => p.id == id);
+  String _alias(ConnectionProfile p, String node) {
+    if (!_identities.containsKey(p.id)) return p.name;
+    return _peers(p.id)
+            .where((e) => _identities[e.id]?.localNode == node)
+            .firstOrNull
+            ?.name ??
+        '';
+  }
+
+  String _physicalId(String id, String node) => '${_peers(id).first.id}:$node';
+
+  List<HostViewModel> get physicalHosts {
+    final result = <HostViewModel>[];
+    for (final host in hostViewModels) {
+      final id = host.id;
+      final nodes = {
+        for (final n in _nodes[id] ?? const <PveNode>[]) n.name: n,
+      };
+      final guests = _resources[id] ?? const <PveResource>[];
+      final names = {...nodes.keys, ...guests.map((r) => r.node)}.toList()
+        ..sort();
+
+      for (final name in names) {
+        final node = nodes[name];
+        result.add(
+          HostViewModel(
+            id: _physicalId(id, name),
+            alias: name,
+            endpoint: _alias(profileById(id)!, name),
+            status: node?.status == PveNodeStatus.offline
+                ? ConnectionStatus.networkUnavailable
+                : host.status,
+            isStale: host.isStale || node == null || !node.isOnline,
+            lastSuccess: node == null || host.lastSuccess == null
+                ? null
+                : _summarizeHost(
+                    [node],
+                    guests.where((r) => r.node == name).toList(),
+                    updatedAt: host.lastSuccess!.updatedAt,
+                  ),
+          ),
         );
-      })
-      .toList(growable: false);
+      }
+    }
+    return result;
+  }
+
+  String? routeFor(String? filter) {
+    if (filter == null) return null;
+    return _sources
+            .where(
+              (p) =>
+                  p.id == filter ||
+                  filter.startsWith('${_peers(p.id).first.id}:'),
+            )
+            .firstOrNull
+            ?.id ??
+        filter;
+  }
+
+  List<ConnectionViewModel> get connectionViewModels {
+    final sourceIds = _sources.map((p) => p.id).toSet();
+    return _profiles
+        .map((profile) {
+          final status =
+              _connectionStatuses[profile.id] ?? ConnectionStatus.unknown;
+          final pin = _certificatePins[profile.id];
+          final certificateError = _certificateErrors[profile.id];
+          final certificateStatus =
+              certificateError is PveCertificateMismatchException
+              ? CertificateStatus.changed
+              : certificateError != null
+              ? CertificateStatus.untrusted
+              : pin != null
+              ? CertificateStatus.pinned
+              : status == ConnectionStatus.connected
+              ? CertificateStatus.systemTrusted
+              : CertificateStatus.unknown;
+          return ConnectionViewModel(
+            id: profile.id,
+            name: profile.name,
+            host: profile.host,
+            port: profile.port,
+            username: profile.username,
+            realm: profile.realm,
+            status: status,
+            certificateStatus: certificateStatus,
+            rememberPassword: profile.rememberPassword,
+            detail: _connectionDetails[profile.id],
+            localNode: _identities[profile.id]?.localNode,
+            entryRole: _peers(profile.id).length < 2
+                ? null
+                : sourceIds.contains(profile.id)
+                ? '主入口 · 已去重'
+                : '备用入口 · 已去重',
+            groupKey: _peers(profile.id).length < 2 ? null : _scope(profile.id),
+          );
+        })
+        .toList(growable: false);
+  }
 
   final Map<String, HostSnapshot> _hostSnapshots = {};
 
@@ -288,6 +384,7 @@ class AppController extends ChangeNotifier {
   /// replacement clears it. Re-read on controller notifications. After three
   /// polling intervals, failed reads or disconnection only lastSuccess remains.
   List<HostViewModel> get hostViewModels => connectionViewModels
+      .where((e) => e.groupKey == null || _preferredSource(e.id))
       .map((connection) {
         final id = connection.id;
         final sample = _hostSnapshots[id];
@@ -310,8 +407,9 @@ class AppController extends ChangeNotifier {
 
   HostSnapshot _summarizeHost(
     List<PveNode> nodes,
-    List<PveResource> resources,
-  ) {
+    List<PveResource> resources, {
+    DateTime? updatedAt,
+  }) {
     var online = 0, cores = 0, used = 0, capacity = 0;
     var busy = 0.0;
     var validCpu = true, validMemory = true;
@@ -335,7 +433,7 @@ class AppController extends ChangeNotifier {
       capacity += node.maxMemoryBytes;
     }
     return HostSnapshot(
-      updatedAt: _now(),
+      updatedAt: updatedAt ?? _now(),
       nodeCount: nodes.length,
       onlineNodeCount: online,
       resourceCount: resources.length,
@@ -347,7 +445,7 @@ class AppController extends ChangeNotifier {
 
   List<ResourceViewModel> get resourceViewModels {
     final result = <ResourceViewModel>[];
-    for (final profile in _profiles) {
+    for (final profile in _sources) {
       final permissions = _permissions[profile.id];
       final connected = _canOperateConnection(profile.id);
       for (final resource in _resources[profile.id] ?? const <PveResource>[]) {
@@ -357,7 +455,8 @@ class AppController extends ChangeNotifier {
           ResourceViewModel(
             id: resource.stableId,
             connectionId: resource.connectionId,
-            connectionName: profile.name,
+            connectionName: _alias(profile, resource.node),
+            physicalId: _physicalId(profile.id, resource.node),
             nodeName: resource.node,
             guestId: resource.vmId.toString(),
             name: resource.displayName,
@@ -405,7 +504,7 @@ class AppController extends ChangeNotifier {
 
   List<NodeViewModel> get nodeViewModels {
     final result = <NodeViewModel>[];
-    for (final profile in _profiles) {
+    for (final profile in _sources) {
       final permissions = _permissions[profile.id];
       for (final node in _nodes[profile.id] ?? const <PveNode>[]) {
         final stale =
@@ -415,7 +514,17 @@ class AppController extends ChangeNotifier {
           NodeViewModel(
             id: node.stableId,
             connectionId: node.connectionId,
-            connectionName: profile.name,
+            connectionName: _alias(profile, node.name),
+            guestCount:
+                _resources[profile.id]
+                    ?.where((r) => r.node == node.name)
+                    .length ??
+                0,
+            hasContainers:
+                _resources[profile.id]?.any(
+                  (r) => r.node == node.name && r.type == PveResourceType.lxc,
+                ) ??
+                false,
             name: node.name,
             status: _hasConfirmedNodeOffline(node)
                 ? NodeStatus.offline
@@ -445,8 +554,8 @@ class AppController extends ChangeNotifier {
       }
     }
     result.sort((a, b) {
-      final connection = a.connectionName.compareTo(b.connectionName);
-      return connection != 0 ? connection : a.name.compareTo(b.name);
+      final name = a.name.compareTo(b.name);
+      return name != 0 ? name : a.connectionName.compareTo(b.connectionName);
     });
     return result;
   }
@@ -494,7 +603,10 @@ class AppController extends ChangeNotifier {
   }
 
   /// Poll the visible node only. Optional endpoint failures stay local to it.
-  Future<void> refreshNodeMonitoring({bool forceHistory = false}) async {
+  Future<void> refreshNodeMonitoring({
+    bool forceHistory = false,
+    bool allowFailover = true,
+  }) async {
     if (_disposed || !_foreground || _section != AppSection.nodes) return;
     final node = selectedNode;
     if (node == null ||
@@ -510,6 +622,7 @@ class AppController extends ChangeNotifier {
     if (profile == null || client == null) return;
     final sessionFuture = _freshSession(node.connectionId);
     final loads = <Future<void>>[];
+    var lostRoute = false;
 
     void load<T>(
       String part,
@@ -533,7 +646,17 @@ class AppController extends ChangeNotifier {
           generation: generation,
           part: part,
           sessionFuture: sessionFuture,
-          fetch: fetch,
+          fetch: (s) async {
+            try {
+              return await fetch(s);
+            } on PveException catch (error) {
+              if (error is PveNetworkException ||
+                  error is PveTimeoutException) {
+                lostRoute = true;
+              }
+              rethrow;
+            }
+          },
           apply: apply,
         ),
       );
@@ -571,6 +694,31 @@ class AppController extends ChangeNotifier {
       ),
     );
     await Future.wait(loads);
+    if (_section == AppSection.nodes &&
+        _foreground &&
+        lostRoute &&
+        _selectedNodeId == node.id &&
+        _isActiveClient(profile, client, generation) &&
+        allowFailover) {
+      for (final peer in _peers(profile.id).where((p) => p.id != profile.id)) {
+        await _runConnection(peer, resetClient: false);
+        if (_section != AppSection.nodes ||
+            !_foreground ||
+            _selectedNodeId != node.id ||
+            !_isActiveClient(profile, client, generation)) {
+          return;
+        }
+        if (_scope(peer.id) == _scope(profile.id) &&
+            _canOperateConnection(peer.id)) {
+          _connectionStatuses[profile.id] = ConnectionStatus.networkUnavailable;
+          _connectionDetails[profile.id] = '监控请求未响应，已切换入口。';
+          _activate(profile.id, peer.id);
+          _notify();
+          await refreshNodeMonitoring(forceHistory: true, allowFailover: false);
+          break;
+        }
+      }
+    }
   }
 
   Future<void> _loadNodeMonitoringPart<T>({
@@ -690,6 +838,8 @@ class AppController extends ChangeNotifier {
     _unavailableNodes.removeWhere((id) => id.startsWith(prefix));
     _resourceRefreshErrors.remove(connectionId);
     _nodeRefreshErrors.remove(connectionId);
+    _identities.remove(connectionId);
+    _preferred.removeWhere((_, id) => id == connectionId);
     _resourceSampleTokens.remove(connectionId);
     _nodeSampleTokens.remove(connectionId);
     _resourceUpdatedAt.remove(connectionId);
@@ -706,7 +856,7 @@ class AppController extends ChangeNotifier {
         actionLabel: '添加连接',
       );
     }
-    if (_profiles.any(
+    if (_sources.every(
       (p) =>
           _connectionStatuses[p.id] == ConnectionStatus.reconnecting ||
           _connectionStatuses[p.id] == ConnectionStatus.checking,
@@ -738,7 +888,7 @@ class AppController extends ChangeNotifier {
       : const PaneStateViewModel();
 
   List<ScopedErrorViewModel> get partialErrors {
-    return _profiles
+    return _sources
         .where((profile) {
           final status = _connectionStatuses[profile.id];
           return status != null &&
@@ -794,7 +944,9 @@ class AppController extends ChangeNotifier {
     _resourceFilter = value;
     _nodeFilter = _nodeFilter.copyWith(
       connectionId: value.connectionId,
-      clearConnection: value.connectionId == null,
+      clearConnection:
+          value.connectionId == null ||
+          value.connectionId?.contains(':') == true,
     );
     _clearSelectionOutsideFilter(value.connectionId);
     _notify();
@@ -814,7 +966,8 @@ class AppController extends ChangeNotifier {
     if (connectionId == null) {
       return;
     }
-    if (selectedResource?.connectionId != connectionId) {
+    if (selectedResource?.physicalId != connectionId &&
+        selectedResource?.connectionId != connectionId) {
       _selectedResourceId = null;
     }
     if (selectedNode?.connectionId != connectionId) {
@@ -1044,7 +1197,8 @@ class AppController extends ChangeNotifier {
     _certificatePins.remove(connectionId);
     _certificateErrors.remove(connectionId);
     _profiles.removeWhere((profile) => profile.id == connectionId);
-    if (_resourceFilter.connectionId == connectionId) {
+    if (_resourceFilter.connectionId == connectionId ||
+        _resourceFilter.connectionId?.startsWith('$connectionId:') == true) {
       _resourceFilter = _resourceFilter.copyWith(clearConnection: true);
     }
     if (_nodeFilter.connectionId == connectionId) {
@@ -1078,17 +1232,42 @@ class AppController extends ChangeNotifier {
     _refreshing = true;
     if (showSpinner) _notify();
     await Future.wait(
-      _profiles.map(
-        (profile) => _runConnection(
-          profile,
-          resetClient: resetClients && _sessions.containsKey(profile.id),
-        ),
-      ),
+      _sources.toList().map((source) async {
+        final key = _scope(source.id);
+        final peers = _peers(source.id);
+        for (final p in [source, ...peers.where((e) => e.id != source.id)]) {
+          if (profileById(p.id) == null || _scope(p.id) != key) continue;
+          await _runConnection(
+            p,
+            resetClient: resetClients && _sessions.containsKey(p.id),
+          );
+          if (_scope(p.id) != key) continue;
+          if (_canOperateConnection(p.id)) {
+            if (peers.length > 1) _activate(source.id, p.id);
+            break;
+          }
+          if (_connectionStatuses[p.id] !=
+              ConnectionStatus.networkUnavailable) {
+            break;
+          }
+        }
+      }),
     );
     _refreshing = false;
     _ensureSelections();
     _notify();
     await refreshNodeMonitoring(forceHistory: showSpinner);
+  }
+
+  void _activate(String old, String id) {
+    _preferred[_scope(id)] = id;
+    if (old == id) return;
+    String? transfer(String? selected) =>
+        selected != null && selected.startsWith('$old:')
+        ? id + selected.substring(old.length)
+        : selected;
+    _selectedNodeId = transfer(_selectedNodeId);
+    _selectedResourceId = transfer(_selectedResourceId);
   }
 
   Future<void> reconnectConnection(String connectionId) async {
@@ -1180,7 +1359,13 @@ class AppController extends ChangeNotifier {
     ResourceViewModel viewModel,
     ResourcePowerAction action,
   ) async {
-    if (_resourceActions.containsKey(viewModel.id)) return;
+    if (_peers(viewModel.connectionId).any(
+      (p) => _resourceActions.containsKey(
+        p.id + viewModel.id.substring(viewModel.connectionId.length),
+      ),
+    )) {
+      return;
+    }
     var resource = _findResource(viewModel.id);
     if (resource == null ||
         !_canOperateConnection(resource.connectionId) ||
@@ -1215,7 +1400,12 @@ class AppController extends ChangeNotifier {
         (item) => item.stableId == viewModel.id,
       );
       _permissions[profile.id] = permissions;
-      if (resource == null || resource.isTemplate || resource.lock != null) {
+      if (resource == null ||
+          (action != ResourcePowerAction.start &&
+              resource.node != viewModel.nodeName) ||
+          resource.displayName != viewModel.name ||
+          resource.isTemplate ||
+          resource.lock != null) {
         throw const PveProtocolException('资源不可用或已锁定，已取消电源操作。');
       }
       if (!permissions.canPowerResource(resource.vmId)) {
@@ -1268,7 +1458,7 @@ class AppController extends ChangeNotifier {
     NodeViewModel viewModel,
     NodePowerAction action,
   ) async {
-    if (_nodeActions.containsKey(viewModel.id)) return;
+    if (_nodeIsBusy(viewModel.connectionId, viewModel.name)) return;
     var node = _findNode(viewModel.id);
     if (node == null || !_canOperateConnection(node.connectionId)) return;
     final profile = profileById(node.connectionId);
@@ -1284,7 +1474,7 @@ class AppController extends ChangeNotifier {
       id: taskId,
       nodeId: viewModel.id,
       connectionId: profile.id,
-      connectionName: profile.name,
+      connectionName: _alias(profile, node.name),
       nodeName: node.name,
       action: action,
       stage: NodePowerStage.preparing,
@@ -1859,6 +2049,12 @@ class AppController extends ChangeNotifier {
       final errors = <Object>[];
       Future<void> readPart(Future<void> Function() read) async {
         try {
+          if (_peers(
+            profile.id,
+          ).any((p) => p.id != profile.id && _canOperateConnection(p.id))) {
+            await read();
+            return;
+          }
           await _withNetworkRetry(
             () async {
               await read();
@@ -1875,7 +2071,22 @@ class AppController extends ChangeNotifier {
       late List<PveResource> guests;
       late List<PveNode> nodes;
       final activeSession = session;
+      ClusterIdentity? identity;
       await Future.wait<void>([
+        () async {
+          try {
+            identity = ClusterIdentity.parse(
+              await client.getData('/cluster/status', session: activeSession),
+              profile.host,
+            );
+          } on PveException catch (error) {
+            if (error is PveNetworkException || error is PveTimeoutException) {
+              identity = _identities[profile.id];
+            }
+          } on Object {
+            // Optional discovery may be unsupported by a transport.
+          }
+        }(),
         readPart(() async {
           guests = await _sampleResources(
             profile,
@@ -1914,6 +2125,16 @@ class AppController extends ChangeNotifier {
         }
         _recordConnectionError(profile, error);
         return;
+      }
+      if (identity == null) {
+        _identities.remove(profile.id);
+      } else {
+        _identities[profile.id] = identity!;
+      }
+      if (identity != null &&
+          !_preferred.containsKey(identity!.key) &&
+          _peers(profile.id).length > 1) {
+        _preferred[identity!.key] = _peers(profile.id).first.id;
       }
       _hostSnapshots[profile.id] = _summarizeHost(nodes, guests);
       _connectionStatuses[profile.id] = ConnectionStatus.connected;
@@ -1999,7 +2220,10 @@ class AppController extends ChangeNotifier {
     final token = Object();
     _resourceSampleTokens[profile.id] = token;
     try {
-      final resources = await client.fetchResources(session);
+      final resources = {
+        for (final r in await client.fetchResources(session))
+          (r.node, r.type, r.vmId): r,
+      }.values.toList();
       if (_isActiveClient(profile, client, generation) &&
           identical(_resourceSampleTokens[profile.id], token)) {
         _resources[profile.id] = resources;
@@ -2026,7 +2250,9 @@ class AppController extends ChangeNotifier {
     final token = Object();
     _nodeSampleTokens[profile.id] = token;
     try {
-      final nodes = await client.fetchNodes(session);
+      final nodes = {
+        for (final n in await client.fetchNodes(session)) n.name: n,
+      }.values.toList();
       if (_isActiveClient(profile, client, generation) &&
           identical(_nodeSampleTokens[profile.id], token)) {
         _nodes[profile.id] = nodes;
@@ -2554,15 +2780,19 @@ class AppController extends ChangeNotifier {
       _profiles[index] = profile;
     }
     for (final entry in _nodePowerTasks.entries.toList()) {
-      if (entry.value.connectionId == profile.id) {
+      if (_scope(entry.value.connectionId) == _scope(profile.id)) {
         _nodePowerTasks[entry.key] = entry.value.copyWith(
-          connectionName: profile.name,
+          connectionName: _alias(profile, entry.value.nodeName),
         );
       }
     }
   }
 
   void _ensureSelections() {
+    if (_resourceFilter.connectionId?.contains(':') == true &&
+        !physicalHosts.any((h) => h.id == _resourceFilter.connectionId)) {
+      _resourceFilter = _resourceFilter.copyWith(clearConnection: true);
+    }
     final resources = resourceViewModels;
     if (_selectedResourceId != null &&
         !resources.any((item) => item.id == _selectedResourceId)) {

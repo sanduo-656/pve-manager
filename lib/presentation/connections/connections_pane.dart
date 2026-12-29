@@ -91,7 +91,7 @@ class _ConnectionsPaneState extends State<ConnectionsPane> {
                   Text(
                     connections.isEmpty
                         ? '尚未添加主机'
-                        : '${connections.length} 台已保存主机',
+                        : '${connections.length} 条连接入口',
                     style: inventoryText(
                       14,
                       weight: FontWeight.w700,
@@ -184,7 +184,10 @@ class _ConnectionsPaneState extends State<ConnectionsPane> {
           ),
         Expanded(
           child: !widget.state.showsContent
-              ? PaneStateView(state: widget.state, onAction: widget.onStateAction)
+              ? PaneStateView(
+                  state: widget.state,
+                  onAction: widget.onStateAction,
+                )
               : connections.isEmpty
               ? PaneStateView(
                   state: const PaneStateViewModel(
@@ -213,6 +216,20 @@ class _ConnectionsPaneState extends State<ConnectionsPane> {
                           ),
                           const SizedBox(height: 12),
                         ],
+                        for (final key
+                            in connections
+                                .map((c) => c.groupKey)
+                                .whereType<String>()
+                                .toSet())
+                          InventorySurface(
+                            child: Text(
+                              '已自动识别为同一组机器（${connections.where((c) => c.groupKey == key).map((c) => c.localNode).whereType<String>().toSet().join('、')}）。主入口断网时会自动改走备用入口，节点页和资源页只显示一份。',
+                              style: inventoryText(
+                                13,
+                                color: PveTheme.primaryBlue,
+                              ),
+                            ),
+                          ),
                         if (visible.isEmpty)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 28),
@@ -422,11 +439,7 @@ class _ConnectionCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Center(
-                  child: PveIcon(
-                    PveIconName.server,
-                    size: 20,
-                    color: iconFg,
-                  ),
+                  child: PveIcon(PveIconName.server, size: 20, color: iconFg),
                 ),
               ),
               const SizedBox(width: 12),
@@ -456,6 +469,12 @@ class _ConnectionCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 1),
+                    if (connection.entryRole != null &&
+                        connection.localNode != null)
+                      Text(
+                        '对应物理机：${connection.localNode}',
+                        style: inventoryText(12),
+                      ),
                     Text(
                       connection.account,
                       maxLines: 1,
@@ -559,6 +578,11 @@ class _ConnectionCard extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ConnectionStatusBadge(connection.status),
+              if (connection.entryRole != null)
+                Text(
+                  connection.entryRole!,
+                  style: inventoryText(12, color: PveTheme.primaryBlue),
+                ),
               if (connection.certificateStatus == CertificateStatus.untrusted ||
                   connection.certificateStatus == CertificateStatus.changed)
                 CertificateStatusBadge(connection.certificateStatus)
