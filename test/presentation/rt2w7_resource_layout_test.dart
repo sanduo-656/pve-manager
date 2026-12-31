@@ -92,11 +92,11 @@ void main() {
     expect(find.text('家庭实验室 · pve-01'), findsOneWidget);
     expect(
       tester.getSize(find.widgetWithText(FilledButton, '打开控制台')).height,
-      50,
+      46,
     );
     expect(
       tester.getSize(find.widgetWithText(OutlinedButton, '正常关机')).height,
-      48,
+      42,
     );
     expect(find.text('关机与重启需要确认，并自动跟踪执行结果。'), findsOneWidget);
     expect(tester.takeException(), isNull);

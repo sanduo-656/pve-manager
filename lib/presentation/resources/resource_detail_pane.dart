@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../app/app_controller.dart';
 import '../../core/errors/pve_exception.dart';
 import '../widgets/adaptive_master_detail.dart';
+import '../widgets/workbench_controls.dart';
 
 import '../theme/pve_theme.dart';
 import '../view_models.dart';
@@ -68,7 +69,9 @@ class _ResourceMetrics extends StatelessWidget {
             value: normalizedProgress(resource.cpuUsage) == null
                 ? '—'
                 : '${(normalizedProgress(resource.cpuUsage)! * 100).toStringAsFixed(1)}%',
-            description: '实时使用率',
+            description: (resource.cores ?? 0) > 0
+                ? '${resource.cores} 核 · 实时使用率'
+                : '实时使用率',
             progress: resource.cpuUsage,
           ),
         ),
@@ -125,7 +128,9 @@ class _ActionBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FilledButton.icon(
-          style: inventoryPrimaryButtonStyle(),
+          style: inventoryPrimaryButtonStyle().copyWith(
+            minimumSize: const WidgetStatePropertyAll(Size(0, 46)),
+          ),
           onPressed: start
               ? (canPower && onStart != null ? () => onStart!(resource) : null)
               : (canConsole && onOpenConsole != null
@@ -150,7 +155,12 @@ class _ActionBar extends StatelessWidget {
           children: [
             Expanded(
               child: OutlinedButton(
-                style: inventorySecondaryButtonStyle(),
+                style: inventorySecondaryButtonStyle().copyWith(
+                  minimumSize: const WidgetStatePropertyAll(Size(0, 42)),
+                  padding: const WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                ),
                 onPressed: canStop && onShutdown != null
                     ? () => _confirmPowerAction(
                         context,
@@ -173,7 +183,12 @@ class _ActionBar extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: OutlinedButton(
-                style: inventorySecondaryButtonStyle(),
+                style: inventorySecondaryButtonStyle().copyWith(
+                  minimumSize: const WidgetStatePropertyAll(Size(0, 42)),
+                  padding: const WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                ),
                 onPressed: canStop && onReboot != null
                     ? () => _confirmPowerAction(
                         context,

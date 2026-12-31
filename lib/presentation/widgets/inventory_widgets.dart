@@ -219,6 +219,7 @@ class InventoryOverview extends StatelessWidget {
     this.cpuUsage,
     this.memoryUsage,
     this.showMetrics = false,
+    this.compact = false,
   });
   final String title;
   final int total;
@@ -226,12 +227,14 @@ class InventoryOverview extends StatelessWidget {
   final String unit;
   final double? cpuUsage;
   final double? memoryUsage;
-  final bool showMetrics;
+  final bool showMetrics, compact;
 
   @override
   Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 108),
-    padding: const EdgeInsets.all(18),
+    constraints: BoxConstraints(minHeight: compact ? 72 : 108),
+    padding: compact
+        ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
+        : const EdgeInsets.all(18),
     decoration: BoxDecoration(
       gradient: const LinearGradient(
         begin: Alignment.topLeft,
@@ -239,7 +242,7 @@ class InventoryOverview extends StatelessWidget {
         colors: [PveTheme.heroStart, PveTheme.heroEnd],
       ),
       borderRadius: BorderRadius.circular(20),
-      boxShadow: PveTheme.heroShadow,
+      boxShadow: compact ? null : PveTheme.heroShadow,
     ),
     child: LayoutBuilder(
       builder: (context, constraints) {
@@ -268,7 +271,7 @@ class InventoryOverview extends StatelessWidget {
                 Text(
                   '$total',
                   style: inventoryText(
-                    34,
+                    compact ? 26 : 34,
                     numeric: true,
                     weight: FontWeight.w700,
                     color: Colors.white,
@@ -356,7 +359,7 @@ class InventoryOverview extends StatelessWidget {
                 ],
               ),
             if (showMetrics) ...[
-              const SizedBox(height: 14),
+              SizedBox(height: compact ? 5 : 14),
               stacked
                   ? Column(
                       children: [
@@ -691,9 +694,7 @@ class InventoryTrack extends StatelessWidget {
               height: detail ? 6 : 4,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: secondary
-                      ? const Color(0xFF0D9488)
-                      : const Color(0xFF4F63D8),
+                  color: secondary ? PveTheme.memoryTrack : PveTheme.cpuTrack,
                   borderRadius: BorderRadius.circular(99),
                 ),
               ),
@@ -749,7 +750,7 @@ class InventoryMetric extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InventorySurface(
     padding: const EdgeInsets.all(18),
-    radius: 18,
+    radius: 16,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

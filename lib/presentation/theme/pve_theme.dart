@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 
 abstract final class PveTheme {
   // Slate Glass & Precision Indigo tokens (WCAG AA verified in OpenPencil)
+  static const fieldFill = Color(0xFFF8FAFC);
+  static const formBorder = Color(0xFFC7D2FE);
+  static const dangerBorder = Color(0xFFFECACA);
+  static const cpuTrack = Color(0xFF4F63D8);
+  static const memoryTrack = Color(0xFF0D9488);
   static const primaryBlue = Color(0xFF2F45C8);
   static const primarySoft = Color(0xFFEEF1FF);
   static const accentOrange = Color(0xFFF59E0B);

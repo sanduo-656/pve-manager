@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/pve_theme.dart';
 import '../view_models.dart';
+import '../widgets/adaptive_master_detail.dart';
 import '../widgets/feedback_views.dart';
 import '../widgets/host_switcher.dart';
 import '../widgets/inventory_widgets.dart';
@@ -86,6 +87,7 @@ class _ResourceListPaneState extends State<ResourceListPane> {
 
   @override
   Widget build(BuildContext context) {
+    final compact = AdaptiveMasterDetail.isDualPane(context);
     final visible = _visibleResources;
     final scoped = widget.resources
         .where(
@@ -148,8 +150,9 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                           : widget.filter.copyWith(connectionId: v),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  SizedBox(height: compact ? 9 : 14),
                   InventoryOverview(
+                    compact: compact,
                     title: widget.physical && widget.filter.connectionId == null
                         ? '${widget.connections.length} 台物理机'
                         : widget.filter.connectionId == null
@@ -182,7 +185,7 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                             .length,
                     },
                   ),
-                  const SizedBox(height: 14),
+                  SizedBox(height: compact ? 9 : 14),
                   SearchBar(
                     controller: _searchController,
                     constraints: const BoxConstraints(
@@ -755,7 +758,10 @@ class _ResourceRow extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: AdaptiveMasterDetail.isDualPane(context) ? 8 : 12,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -779,7 +785,9 @@ class _ResourceRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: inventoryText(
                               13.5,
-                              color: PveTheme.textColor,
+                              color: selected
+                                  ? PveTheme.primaryBlue
+                                  : PveTheme.textColor,
                               weight: FontWeight.w600,
                             ),
                           ),

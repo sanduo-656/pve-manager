@@ -9,10 +9,12 @@ class AdaptiveMasterDetail extends StatefulWidget {
     required this.master,
     required this.detail,
     this.showDetailOnCompact = false,
+    this.masterFraction = .38,
   });
   final Widget master;
   final Widget detail;
   final bool showDetailOnCompact;
+  final double masterFraction;
 
   static bool isDualPane(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -33,7 +35,8 @@ class _AdaptiveMasterDetailState extends State<AdaptiveMasterDetail> {
     final dualPane = AdaptiveMasterDetail.isDualPane(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final masterWidth = (constraints.maxWidth * .38).clamp(320.0, 420.0);
+        final masterWidth = (constraints.maxWidth * widget.masterFraction)
+            .clamp(320.0, 420.0);
         Widget pane(GlobalKey key, Widget child, {required bool active}) =>
             KeyedSubtree(
               key: key,

@@ -15,6 +15,7 @@ import 'package:pve_manager/features/connections/data/connection_store.dart';
 import 'package:pve_manager/features/connections/domain/connection_profile.dart';
 import 'package:pve_manager/features/nodes/domain/cluster_identity.dart';
 import 'package:pve_manager/presentation/view_models.dart';
+import 'package:pve_manager/presentation/widgets/workbench_controls.dart';
 import 'package:pve_manager/presentation/widgets/inventory_widgets.dart';
 
 import '../support/rt2w7_acceptance.dart' show loadRt2w7Fonts, captureRt2w7Png;
@@ -422,8 +423,8 @@ void main() {
       }
       await capture('resources');
       expect(find.text('v0.7.0'), findsOneWidget);
-      expect(find.textContaining('+15'), findsNothing);
-      expect(find.textContaining('build 15'), findsNothing);
+      expect(find.textContaining('+16'), findsNothing);
+      expect(find.textContaining('build 16'), findsNothing);
       if (size.width != 320) {
         expect(find.text('pve1 · 2 台资源'), findsOneWidget);
       }

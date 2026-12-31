@@ -11,6 +11,7 @@ import '../features/console/console.dart';
 import '../presentation/nodes/node_power_task.dart';
 import '../presentation/nodes/node_power_task_panel.dart';
 import '../presentation/presentation.dart';
+import '../presentation/widgets/workbench_controls.dart';
 import 'app_controller.dart';
 import 'app_info.dart';
 import 'connection_editor_page.dart';
@@ -189,27 +190,11 @@ class _HomePageState extends ConsumerState<HomePage>
               ),
             )
           else if (controller.section != AppSection.connections)
-            IconButton(
-              tooltip: '刷新',
-              style: IconButton.styleFrom(
-                padding: EdgeInsets.zero,
-                minimumSize: const Size.square(40),
-                maximumSize: const Size.square(40),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                backgroundColor: Theme.of(context).colorScheme.surface,
-                side: const BorderSide(color: PveTheme.cardBorder),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: controller.profiles.isEmpty
-                  ? null
-                  : controller.refreshAll,
-              icon: const PveIcon(
-                PveIconName.refreshCw,
-                size: 18,
-                color: PveTheme.bodyText,
-              ),
+            SquareAction(
+              '刷新',
+              Icons.refresh_rounded,
+              controller.profiles.isEmpty ? null : controller.refreshAll,
+              tablet: DeviceLayout.isTabletOf(context),
             ),
         ],
         body: Column(
@@ -418,6 +403,7 @@ class _ResourcesPage extends StatelessWidget {
       });
     }
     return AdaptiveMasterDetail(
+      masterFraction: .33,
       showDetailOnCompact: selected != null,
       master: ResourceListPane(
         lastUpdatedAt: controller.lastUpdatedAtFor(route),

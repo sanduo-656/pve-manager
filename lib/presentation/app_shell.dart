@@ -4,6 +4,7 @@ import '../core/platform/device_layout.dart';
 import 'theme/pve_theme.dart';
 import 'view_models.dart';
 import 'widgets/pve_icon.dart';
+import 'widgets/workbench_controls.dart';
 
 class AppShell extends StatelessWidget {
   const AppShell({
@@ -128,11 +129,12 @@ class AppShell extends StatelessWidget {
                         ),
                       ),
                       if (!tablet && onJobs != null)
-                        IconButton(
-                          tooltip: '最近任务',
-                          onPressed: onJobs,
-                          icon: const Icon(Icons.list_alt_rounded),
+                        SquareAction(
+                          '最近任务',
+                          Icons.format_list_bulleted_rounded,
+                          onJobs,
                         ),
+                      const SizedBox(width: 6),
                       ...actions,
                     ],
                   ),
@@ -265,10 +267,11 @@ class _TabletNavigation extends StatelessWidget {
           if (onJobs != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
-              child: IconButton(
-                tooltip: '最近任务',
-                onPressed: onJobs,
-                icon: const Icon(Icons.list_alt_rounded),
+              child: SquareAction(
+                '最近任务',
+                Icons.format_list_bulleted_rounded,
+                onJobs,
+                rail: true,
               ),
             ),
         ],

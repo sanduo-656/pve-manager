@@ -61,9 +61,16 @@ class _ProtectionLab extends _Lab {
           'snaptime': 1798500000,
           'description': '基础环境配置完成',
         },
+        if (multi)
+          {
+            'name': 'before-driver',
+            'snaptime': 1798434000,
+            'description': '更新驱动前',
+          },
         {'name': 'current'},
         {
           'name': 'pre-win-update',
+          'vmstate': 1,
           'snaptime': 1798590000,
           'description': '更新前保存系统状态',
         },
@@ -77,6 +84,15 @@ class _ProtectionLab extends _Lab {
     }
     if (path.endsWith('/content')) {
       return _json([
+        if (multi)
+          for (final days in [7, 14])
+            {
+              'vmid': 100,
+              'ctime': 1798570800 - 86400 * days,
+              'size': 8589934592,
+              'format': 'vma',
+              'mode': '快照',
+            },
         for (final id in [101, 100])
           {
             'vmid': id,
@@ -417,6 +433,13 @@ void _protectionCases() {
       Future<void> shot(String page) async {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        if (find.byType(SnackBar).evaluate().isNotEmpty) {
+          ScaffoldMessenger.of(
+            tester.element(find.byType(SnackBar).first),
+          ).clearSnackBars();
+          await tester.pumpAndSettle();
+        }
+        expect(find.byType(SnackBar), findsNothing);
         final dir = Platform.environment['PVE_PHASE_SHOTS'];
         if (dir == null) return;
         final bytes = await captureRt2w7Png(tester, key);
@@ -440,11 +463,43 @@ void _protectionCases() {
       }
 
       await shot(tablet ? 'overview' : 'detail');
+      if (!tablet) {
+        for (final action in tester.widgetList<SquareAction>(
+          find.byType(SquareAction),
+        )) {
+          expect(tester.getSize(find.byWidget(action)), const Size.square(40));
+        }
+      }
+      void checkFields() {
+        if (narrow) return;
+        for (final field in tester.widgetList<DeskField>(
+          find.byType(DeskField),
+        )) {
+          final frames = find.descendant(
+            of: find.byWidget(field),
+            matching: find.byType(Container),
+          );
+          expect(tester.getSize(frames.last).height, 40);
+        }
+      }
+
       expect(find.text('192.0.2.101'), findsOneWidget);
       expect(c.selectedResource?.guestId, '100');
       if (tablet) {
+        expect(
+          tester.getSize(find.byKey(const ValueKey('segment-track'))).height,
+          40,
+        );
+        expect(
+          tester.getSize(find.byKey(const ValueKey('activity-card'))).height,
+          tester.getSize(find.byKey(const ValueKey('config-card'))).height,
+        );
         final title = tester.getRect(find.byKey(const ValueKey('guest-title')));
         for (final label in ['控制台', '关机', '重启']) {
+          expect(
+            tester.getSize(find.widgetWithText(DeskButton, label)).height,
+            38,
+          );
           final button = tester.getRect(find.text(label));
           expect(button.left, greaterThan(title.right));
           expect((button.center.dy - title.center.dy).abs(), lessThan(20));
@@ -482,9 +537,29 @@ void _protectionCases() {
       for (final i in [1, 2, 3]) {
         await tap(find.byKey(ValueKey('protection-$i')));
         await shot(['', 'snapshots', 'backups', 'tasks'][i]);
-        expect(find.byType(BackButton), tablet ? findsNothing : findsOneWidget);
+        expect(find.byTooltip('返回'), tablet ? findsNothing : findsOneWidget);
         if (i == 1) {
-          expect(find.text('创建新快照'), findsOneWidget);
+          expect(find.text('含内存'), findsOneWidget);
+          if (tablet) checkFields();
+          if (!tablet) {
+            expect(find.text('创建新快照'), findsNothing);
+            await tap(find.text('创建快照'));
+            await shot('snapshots-sheet');
+            checkFields();
+            expect(find.byType(BottomSheet), findsOneWidget);
+            expect(find.byType(DeskField), findsNWidgets(2));
+            await tap(find.text('取消'));
+          } else {
+            expect(
+              tester.getSize(find.widgetWithText(DeskButton, '创建快照')).height,
+              42,
+            );
+            expect(
+              tester.getSize(find.widgetWithText(DeskButton, '删除').first),
+              const Size(82, 36),
+            );
+          }
+
           if (tablet) {
             expect(
               tester.getTopLeft(find.text('创建新快照')).dx,
@@ -497,7 +572,15 @@ void _protectionCases() {
             await tap(find.text('取消'));
           }
         } else if (i == 2) {
-          await tap(find.text('开始备份'));
+          expect(find.byType(DeskField), findsNWidgets(3));
+          checkFields();
+          if (!narrow) {
+            expect(
+              tester.getSize(find.widgetWithText(DeskButton, '立即备份')).height,
+              42,
+            );
+          }
+          await tap(find.widgetWithText(DeskButton, '立即备份'));
           expect(find.byType(AlertDialog), findsOneWidget);
           await tap(find.text('取消'));
         } else {
@@ -506,19 +589,29 @@ void _protectionCases() {
           expect(find.text('主控主机 A (机房) · pve1 / CT 101'), findsOneWidget);
           expect(find.text('主控主机 A (机房) · pve1 / VM 100'), findsNWidgets(3));
           await shot('global-tasks');
-          await tap(find.byType(BackButton));
+          await tap(find.byTooltip('返回'));
           await tap(find.text('失败 · 1'));
           expect(find.text('成功'), findsNothing);
-          await tap(find.textContaining('查看日志'));
+          await tap(find.textContaining('查看任务日志'));
           expect(find.text('last'), findsOneWidget);
           await tap(find.text('关闭'));
         }
         expect(lab.submissions, 0);
-        if (!tablet) await tap(find.byType(BackButton));
+        if (!tablet) await tap(find.byTooltip('返回'));
+      }
+      if (!tablet) {
+        await tap(find.byKey(const ValueKey('protection-1')));
+        await tap(find.text('创建快照'));
+        await tester.enterText(find.byType(TextField).first, 'before-upgrade');
+        await tester.tap(find.text('创建'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(lab.submissions, 1);
+        expect(find.byType(BottomSheet), findsNothing);
       }
       if (tablet) {
         await tap(find.byKey(const ValueKey('protection-2')));
-        await tap(find.text('开始备份'));
+        await tap(find.widgetWithText(DeskButton, '立即备份'));
         await tester.tap(find.text('确认执行'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
