@@ -1,0 +1,428 @@
+part of 'cluster_inventory_test.dart';
+
+class _ProtectionLab extends _Lab {
+  _ProtectionLab() {
+    protection = handle;
+  }
+  final calls = <(int, http.Request)>[];
+  bool failWrite = false, finished = false, denyLogs = false;
+  int? firstError, agentError;
+  int get submissions => calls.where((e) => e.$2.method != 'GET').length;
+  http.Response handle(int index, http.Request request) {
+    calls.add((index, request));
+    final path = request.url.path;
+    final q = request.url.queryParameters;
+    if (request.method != 'GET') {
+      if (failWrite) throw TimeoutException('offline');
+      return _json('UPID:pve1:$submissions:guest:');
+    }
+    if (index == 1 && firstError != null) {
+      return http.Response('{}', firstError!);
+    }
+    if (path.endsWith('interfaces')) {
+      if (agentError != null) return http.Response('{}', agentError!);
+      return _json(
+        lxc
+            ? [
+                {'inet': '198.51.100.9/24', 'inet6': '2001:db8::1/64'},
+              ]
+            : {
+                'result': [
+                  {
+                    'ip-addresses': [
+                      {'ip-address': '192.0.2.101'},
+                      {'ip-address': '::1'},
+                    ],
+                  },
+                ],
+              },
+      );
+    }
+    if (path.endsWith('/snapshot')) {
+      return _json([
+        {
+          'name': 'clean-init',
+          'snaptime': 1798500000,
+          'description': '基础环境配置完成',
+        },
+        {'name': 'current'},
+        {
+          'name': 'pre-win-update',
+          'snaptime': 1798590000,
+          'description': '更新前保存系统状态',
+        },
+      ]);
+    }
+    if (path.endsWith('/storage')) {
+      return _json([
+        {'storage': 'images', 'content': 'images'},
+        {'storage': 'local', 'content': 'iso,backup'},
+      ]);
+    }
+    if (path.endsWith('/content')) {
+      return _json([
+        for (final id in [101, 100])
+          {
+            'vmid': id,
+            'ctime': 1798570800,
+            'size': 8589934592,
+            'format': 'vma',
+            'notes': '系统更新前备份',
+          },
+      ]);
+    }
+    if (path.endsWith('/tasks')) {
+      return _json([
+        if (path.contains('/pve1/')) ...[
+          {
+            'upid': 'UPID:pve1:snap:',
+            'type': 'qmsnapshot',
+            'id': '100',
+            'starttime': 1798590000,
+            'status': 'OK',
+          },
+          {
+            'upid': 'UPID:pve1:backup:',
+            'type': 'vzdump',
+            'id': '100',
+            'starttime': 1798570800,
+            'status': '存储空间不足',
+          },
+          {
+            'upid': 'UPID:pve1:start:',
+            'type': 'qmstart',
+            'id': '100',
+            'starttime': 1798560000,
+            'status': 'OK',
+          },
+        ],
+      ]);
+    }
+    if (path.endsWith('/status')) {
+      return _json(
+        finished
+            ? {'status': 'stopped', 'exitstatus': 'OK'}
+            : {'status': 'running'},
+      );
+    }
+    if (path.endsWith('/log')) {
+      return denyLogs
+          ? http.Response('{}', 403)
+          : http.Response(
+              jsonEncode({
+                'total': 80,
+                'data': [
+                  {'t': q['start'] == '60' ? 'last' : 'first'},
+                ],
+              }),
+              200,
+            );
+    }
+    return _json([]);
+  }
+}
+
+void _protectionCases() {
+  Future<(_ProtectionLab, AppController, ResourceViewModel)> setup({
+    bool lxc = false,
+  }) async {
+    final lab = _ProtectionLab()..lxc = lxc;
+    await lab.init();
+    final c = lab.controller;
+    addTearDown(c.dispose);
+    return (lab, c, c.resourceViewModels.firstWhere((e) => e.guestId == '100'));
+  }
+
+  test('loopback and invalid addresses omitted, duplicates collapsed', () {
+    expect(
+      guestAddresses([
+        {'inet': '127.0.0.2/8', 'inet6': '::1'},
+        {'inet': 'bad'},
+        {'inet': '192.0.2.4/24'},
+        {'inet': '192.0.2.4'},
+      ]),
+      ['192.0.2.4'],
+    );
+  });
+  test('snapshot names enforce syntax and length', () {
+    for (final bad in ['current', '0bad', 'a/b', 'a b', 'a' * 41, '', '快照']) {
+      expect(validSnapshot(bad), isFalse);
+    }
+    expect(validSnapshot('s-1_${'a' * 36}'), isTrue);
+  });
+  test('stopped guest skips agent and never submits vmstate', () async {
+    final (lab, c, r) = await setup();
+    final stopped = ResourceViewModel(
+      id: r.id,
+      connectionId: r.connectionId,
+      connectionName: r.connectionName,
+      nodeName: r.nodeName,
+      physicalId: r.groupId,
+      guestId: r.guestId,
+      name: r.name,
+      kind: r.kind,
+      status: ResourceStatus.stopped,
+    );
+    expect(await c.addresses(stopped), isEmpty);
+    expect(lab.calls, isEmpty);
+    await c.snapshotAction(stopped, 'snapshot', 'offline', memory: true);
+    expect(lab.calls.single.$2.bodyFields, {'snapname': 'offline'});
+  });
+  test(
+    'storage permissions, missing destinations and safe path segments',
+    () async {
+      final (lab, c, r) = await setup();
+      await c.backups(r, 'sample/a b');
+      expect(lab.calls.last.$2.url.pathSegments, contains('sample/a b'));
+      lab.protection = (_, request) => http.Response('{}', 403);
+      await expectLater(c.backupStores(r), throwsA(anything));
+      lab.protection = (_, request) => _json([]);
+      expect(await c.backupStores(r), isEmpty);
+    },
+  );
+  test(
+    'backup modes, compression and safe rejection before submission',
+    () async {
+      final (lab, c, r) = await setup();
+      for (final (mode, compress) in [('suspend', 'gzip'), ('stop', '0')]) {
+        await c.backupNow(r, 'local', mode: mode, compress: compress);
+        expect(lab.calls.last.$2.bodyFields['mode'], mode);
+        expect(lab.calls.last.$2.bodyFields['compress'], compress);
+      }
+      expect(
+        () => c.backupNow(r, 'local', mode: 'other'),
+        throwsFormatException,
+      );
+      expect(
+        () => c.snapshotAction(r, 'snapshot', '../bad'),
+        throwsFormatException,
+      );
+      expect(lab.submissions, 2);
+    },
+  );
+  test('agent failures degrade independently from snapshots', () async {
+    final (lab, c, r) = await setup();
+    for (final code in [403, 500, 501]) {
+      lab.agentError = code;
+      expect(await c.addresses(r), isEmpty);
+    }
+    expect((await c.snapshots(r)).map((e) => e['name']), [
+      'pre-win-update',
+      'clean-init',
+    ]);
+  });
+  for (final lxc in [true, false]) {
+    test('interfaces and snapshot operations for lxc=$lxc', () async {
+      final (lab, c, r) = await setup(lxc: lxc);
+      expect(
+        await c.addresses(r),
+        lxc ? ['198.51.100.9', '2001:db8::1'] : ['192.0.2.101'],
+      );
+      await c.snapshotAction(
+        r,
+        'snapshot',
+        'safe',
+        description: 'test',
+        memory: true,
+      );
+      final create = lab.calls.last.$2;
+      expect(create.bodyFields, {
+        'snapname': 'safe',
+        'description': 'test',
+        if (!lxc) 'vmstate': '1',
+      });
+      await c.snapshotAction(r, 'rollback', 'safe');
+      expect(lab.calls.last.$2.url.path, endsWith('/snapshot/safe/rollback'));
+      await c.snapshotAction(r, 'delsnapshot', 'safe');
+      expect(lab.calls.last.$2.method, 'DELETE');
+      expect(c.jobs(r), hasLength(3));
+    });
+  }
+  test('storage selection, backup filtering and retention', () async {
+    final (lab, c, r) = await setup();
+    expect(await c.backupStores(r), ['local']);
+    expect(lab.calls.last.$2.url.queryParameters, {'enabled': '1'});
+    expect(await c.backups(r, 'local'), hasLength(1));
+    expect(lab.calls.last.$2.url.queryParameters, {
+      'content': 'backup',
+      'vmid': '100',
+    });
+    await c.backupNow(r, 'local');
+    expect(lab.calls.last.$2.bodyFields, {
+      'storage': 'local',
+      'vmid': '100',
+      'mode': 'snapshot',
+      'compress': 'zstd',
+      'remove': '0',
+    });
+    expect(c.jobs(r).single.running, isTrue);
+  });
+  test(
+    'cluster read switches and ambiguous writes stay on one route',
+    () async {
+      final (lab, c, r) = await setup();
+      for (final code in [401, 403, 503]) {
+        lab.firstError = code;
+        expect(await c.snapshots(r), hasLength(2));
+        expect(lab.calls.last.$1, 2);
+      }
+      lab.failWrite = true;
+      for (final op in ['snapshot', 'rollback', 'delsnapshot']) {
+        await expectLater(c.snapshotAction(r, op, 'safe'), throwsA(anything));
+      }
+      await expectLater(c.backupNow(r, 'local'), throwsA(anything));
+      expect(lab.submissions, 4);
+      expect(
+        lab.calls.where((e) => e.$2.method != 'GET').map((e) => e.$1).toSet(),
+        {1},
+      );
+    },
+  );
+  test('aggregate once per node, tail logs and stop polling', () async {
+    final (lab, c, r) = await setup();
+    await c.loadJobs();
+    expect(
+      lab.calls.where((e) => e.$2.url.queryParameters['limit'] == '30'),
+      hasLength(2),
+    );
+    await c.loadJobs(r);
+    expect(c.jobs(), hasLength(3));
+    final failed = c.jobs(r).singleWhere((j) => j.failed);
+    expect(await c.logTail(failed), 'last');
+    lab.denyLogs = true;
+    await expectLater(c.logTail(failed), throwsA(anything));
+    await c.backupNow(r, 'local');
+    final j = c.jobs(r).singleWhere((j) => j.running);
+    await c.pollJob(j);
+    lab.finished = true;
+    await c.pollJob(j);
+    final count = lab.calls.length;
+    await c.pollJob(j);
+    expect(lab.calls, hasLength(count));
+    expect(c.jobs(r).where((j) => j.running), isEmpty);
+    expect(safeTaskText('password'), '敏感信息已隐藏');
+  });
+  for (final size in [
+    const Size(390, 844),
+    const Size(1280, 800),
+    const Size(320, 844),
+  ]) {
+    testWidgets('protection navigation and confirmations $size', (
+      tester,
+    ) async {
+      final tablet = size.width >= 840;
+      final narrow = size.width == 320;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      tester.view.display.devicePixelRatio = 1;
+      tester.view.display.size = size;
+      addTearDown(tester.view.display.resetSize);
+      addTearDown(tester.view.display.resetDevicePixelRatio);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      if (narrow) {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      }
+      await tester.runAsync(loadRt2w7Fonts);
+      final lab = _ProtectionLab();
+      await lab.init();
+      final c = lab.controller;
+      c.selectResource(
+        c.resourceViewModels.firstWhere((r) => r.guestId == '100'),
+      );
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: ProviderScope(
+            overrides: [appControllerProvider.overrideWith((ref) => c)],
+            child: const PveManagerApp(),
+          ),
+        ),
+      );
+      Future<void> shot(String page) async {
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final dir = Platform.environment['PVE_PHASE_SHOTS'];
+        if (dir == null) return;
+        final bytes = await captureRt2w7Png(tester, key);
+        final prefix = tablet
+            ? 'pad'
+            : narrow
+            ? '320'
+            : 'phone';
+        await tester.runAsync(
+          () => File('$dir/$prefix-$page.png').writeAsBytes(bytes),
+        );
+      }
+
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.pumpAndSettle();
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      await shot(tablet ? 'overview' : 'detail');
+      expect(find.text('192.0.2.101'), findsOneWidget);
+      for (final i in [1, 2, 3]) {
+        await tap(find.byKey(ValueKey('protection-$i')));
+        await shot(['', 'snapshots', 'backups', 'tasks'][i]);
+        expect(find.byType(BackButton), tablet ? findsNothing : findsOneWidget);
+        if (i == 1) {
+          expect(find.text('创建新快照'), findsOneWidget);
+          if (tablet) {
+            expect(
+              tester.getTopLeft(find.text('创建新快照')).dx,
+              greaterThan(tester.getTopLeft(find.text('pre-win-update')).dx),
+            );
+          }
+          for (final button in ['回滚到此快照', '删除']) {
+            await tap(find.text(button).first);
+            expect(find.byType(AlertDialog), findsOneWidget);
+            await tap(find.text('取消'));
+          }
+        } else if (i == 2) {
+          await tap(find.text('开始备份'));
+          expect(find.byType(AlertDialog), findsOneWidget);
+          await tap(find.text('取消'));
+        } else {
+          await tap(find.text('失败 · 1'));
+          expect(find.text('成功'), findsNothing);
+          await tap(find.textContaining('查看日志'));
+          expect(find.text('last'), findsOneWidget);
+          await tap(find.text('关闭'));
+        }
+        expect(lab.submissions, 0);
+        if (!tablet) await tap(find.byType(BackButton));
+      }
+      if (tablet) {
+        await tap(find.byKey(const ValueKey('protection-2')));
+        await tap(find.text('开始备份'));
+        await tester.tap(find.text('确认执行'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(lab.submissions, 1);
+        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+        await tester.tap(find.byType(LinearProgressIndicator));
+        await tester.pump();
+        expect(find.text('进行中 · 1'), findsOneWidget);
+        lab.finished = true;
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        expect(find.text('进行中 · 0'), findsOneWidget);
+        final count = lab.calls
+            .where((e) => e.$2.url.path.endsWith('/status'))
+            .length;
+        expect(count, 1);
+        await tester.pump(const Duration(seconds: 5));
+        expect(
+          lab.calls.where((e) => e.$2.url.path.endsWith('/status')),
+          hasLength(count),
+        );
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+}

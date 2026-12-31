@@ -16,6 +16,7 @@ class AppShell extends StatelessWidget {
     this.actions = const [],
     this.floatingActionButton,
     this.showAppBar = true,
+    this.onJobs,
   });
   final AppSection selectedSection;
   final ValueChanged<AppSection> onSectionSelected;
@@ -25,6 +26,7 @@ class AppShell extends StatelessWidget {
   final List<Widget> actions;
   final Widget? floatingActionButton;
   final bool showAppBar;
+  final VoidCallback? onJobs;
 
   @override
   Widget build(BuildContext context) {
@@ -43,10 +45,10 @@ class AppShell extends StatelessWidget {
     );
     final subtitleStyle = PveTheme.text(12, 17, color: PveTheme.secondaryText);
     final headerWidth =
-        (MediaQuery.sizeOf(context).width - 44 - actions.length * 48).clamp(
-          1.0,
-          double.infinity,
-        );
+        (MediaQuery.sizeOf(context).width -
+                44 -
+                (actions.length + (!tablet && onJobs != null ? 1 : 0)) * 48)
+            .clamp(1.0, double.infinity);
     double textHeight(String text, TextStyle style) {
       final painter = TextPainter(
         text: TextSpan(text: text, style: style),
@@ -125,6 +127,12 @@ class AppShell extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if (!tablet && onJobs != null)
+                        IconButton(
+                          tooltip: '最近任务',
+                          onPressed: onJobs,
+                          icon: const Icon(Icons.list_alt_rounded),
+                        ),
                       ...actions,
                     ],
                   ),
@@ -140,6 +148,7 @@ class AppShell extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _TabletNavigation(
+                    onJobs: onJobs,
                     selectedSection: selectedSection,
                     onSectionSelected: onSectionSelected,
                   ),
@@ -201,6 +210,7 @@ class AppShell extends StatelessWidget {
 
 class _TabletNavigation extends StatelessWidget {
   const _TabletNavigation({
+    required this.onJobs,
     required this.selectedSection,
     required this.onSectionSelected,
   });
@@ -208,43 +218,60 @@ class _TabletNavigation extends StatelessWidget {
   final AppSection selectedSection;
   final ValueChanged<AppSection> onSectionSelected;
 
+  final VoidCallback? onJobs;
   @override
   Widget build(BuildContext context) {
     return Container(
       key: const ValueKey('app-navigation-rail'),
       width: 82,
       color: Colors.white,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: 18),
-        child: Column(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Image.asset(
-                'assets/branding/pve-manager-icon-mark.png',
-                width: 42,
-                height: 42,
-                fit: BoxFit.cover,
-                excludeFromSemantics: true,
+      child: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              child: Column(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.asset(
+                      'assets/branding/pve-manager-icon-mark.png',
+                      width: 42,
+                      height: 42,
+                      fit: BoxFit.cover,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  for (final section in AppSection.values)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                      child: SizedBox(
+                        height:
+                            (44 + MediaQuery.textScalerOf(context).scale(16))
+                                .clamp(62.0, double.infinity),
+                        width: double.infinity,
+                        child: _NavigationItem(
+                          section: section,
+                          selected: selectedSection == section,
+                          onTap: () => onSectionSelected(section),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
-            const SizedBox(height: 22),
-            for (final section in AppSection.values)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                child: SizedBox(
-                  height: (44 + MediaQuery.textScalerOf(context).scale(16))
-                      .clamp(62.0, double.infinity),
-                  width: double.infinity,
-                  child: _NavigationItem(
-                    section: section,
-                    selected: selectedSection == section,
-                    onTap: () => onSectionSelected(section),
-                  ),
-                ),
+          ),
+          if (onJobs != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: IconButton(
+                tooltip: '最近任务',
+                onPressed: onJobs,
+                icon: const Icon(Icons.list_alt_rounded),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

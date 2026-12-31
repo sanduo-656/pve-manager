@@ -19,6 +19,7 @@ class PveResource {
     required this.uptimeSeconds,
     this.isTemplate = false,
     this.lock,
+    this.diskBytes,
   });
 
   final String connectionId;
@@ -34,6 +35,7 @@ class PveResource {
   final int uptimeSeconds;
   final bool isTemplate;
   final String? lock;
+  final int? diskBytes;
 
   int get vmid => vmId;
   String get stableId => '$connectionId:${type.name}:$vmId';
@@ -61,6 +63,7 @@ class PveResource {
       type: type,
       status: _parseStatus(json['status']),
       cpuUsage: _double(json['cpu']),
+      diskBytes: _integer(json["maxdisk"]),
       maxCpu: _integer(json['maxcpu']),
       memoryBytes: _integer(json['mem']),
       maxMemoryBytes: _integer(json['maxmem']),

@@ -172,6 +172,7 @@ class _HomePageState extends ConsumerState<HomePage>
       },
       child: AppShell(
         showAppBar: !hasCompactDetail,
+        onJobs: () => showRecent(context, controller),
         selectedSection: controller.section,
         onSectionSelected: controller.setSection,
         title: AppInfo.name,
@@ -435,6 +436,7 @@ class _ResourcesPage extends StatelessWidget {
         onRefresh: controller.refreshAll,
       ),
       detail: ResourceDetailPane(
+        controller: controller,
         resource: selected,
         onBack: AdaptiveMasterDetail.isDualPane(context)
             ? null

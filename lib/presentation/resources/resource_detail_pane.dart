@@ -1,4 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../app/app_controller.dart';
+import '../../core/errors/pve_exception.dart';
+import '../widgets/adaptive_master_detail.dart';
 
 import '../theme/pve_theme.dart';
 import '../view_models.dart';
@@ -7,10 +12,13 @@ import '../widgets/inventory_widgets.dart';
 import '../widgets/pve_icon.dart';
 import '../widgets/status_badge.dart';
 
+part 'workbench.dart';
+
 class ResourceDetailPane extends StatelessWidget {
   const ResourceDetailPane({
     super.key,
     required this.resource,
+    this.controller,
     this.onBack,
     this.onStart,
     this.onShutdown,
@@ -19,6 +27,7 @@ class ResourceDetailPane extends StatelessWidget {
   });
 
   final ResourceViewModel? resource;
+  final AppController? controller;
   final VoidCallback? onBack;
   final ResourceAction? onStart;
   final ResourceAction? onShutdown;
@@ -36,154 +45,11 @@ class ResourceDetailPane extends StatelessWidget {
         ),
       );
     }
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              InventoryDetailHeading(
-                title: '资源详情',
-                backLabel: '返回资源列表',
-                onBack: onBack,
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: PveTheme.cardBorder),
-                    ),
-                    child: Text(
-                      '${current.hostLabel} / ${current.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${current.guestId}',
-                      style: inventoryText(
-                        11.5,
-                        weight: FontWeight.w600,
-                        color: PveTheme.bodyText,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  InventoryIcon(
-                    icon: current.kind == ResourceKind.qemu
-                        ? PveIconName.monitor
-                        : PveIconName.box,
-                    secondary: current.kind == ResourceKind.lxc,
-                    size: 54,
-                    detail: true,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          current.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: inventoryText(
-                            22,
-                            weight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            ResourceStatusBadge(current.status),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                current.kind == ResourceKind.qemu
-                                    ? 'QEMU 虚拟机'
-                                    : 'LXC 容器',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: inventoryText(
-                                  12,
-                                  color: PveTheme.secondaryText,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              _ResourceMetrics(resource: current),
-              const SizedBox(height: 22),
-              InventorySurface(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      '基本信息',
-                      style: inventoryText(
-                        14,
-                        color: const Color(0xFF263450),
-                        weight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    InventoryMetadataRow(
-                      label: '所在物理机',
-                      value: current.hostLabel,
-                    ),
-                    const SizedBox(height: 15),
-                    InventoryMetadataRow(
-                      label: '资源 ID',
-                      value: current.guestId,
-                    ),
-                    const SizedBox(height: 15),
-                    InventoryMetadataRow(
-                      label: '类型',
-                      value: current.kind == ResourceKind.qemu
-                          ? 'QEMU 虚拟机'
-                          : 'LXC 容器',
-                    ),
-                  ],
-                ),
-              ),
-              if (current.operationMessage case final message?) ...[
-                const SizedBox(height: 16),
-                OperationNotice(message: message),
-              ],
-              const SizedBox(height: 22),
-              _ActionBar(
-                resource: current,
-                onStart: onStart,
-                onShutdown: onShutdown,
-                onReboot: onReboot,
-                onOpenConsole: onOpenConsole,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '关机与重启需要确认，并自动跟踪执行结果。',
-                textAlign: TextAlign.center,
-                style: inventoryText(11),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return _Workbench(
+      key: ValueKey((current.id, current.nodeName)),
+      controller: controller,
+      resource: current,
+      pane: this,
     );
   }
 }

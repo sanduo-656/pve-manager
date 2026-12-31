@@ -18,6 +18,8 @@ import 'package:pve_manager/presentation/widgets/inventory_widgets.dart';
 
 import '../support/rt2w7_acceptance.dart' show loadRt2w7Fonts, captureRt2w7Png;
 
+part 'protection_cases.dart';
+
 class _LoopbackOverrides extends HttpOverrides {}
 
 class _Lab {
@@ -27,6 +29,8 @@ class _Lab {
   static const mib = 1024 * 1024;
   bool moved = false;
   int writes = 0;
+  http.Response Function(int, http.Request)? protection;
+  bool lxc = false;
   int? monitoringDown;
   int memory = 100;
   final reads = <int>[];
@@ -60,7 +64,12 @@ class _Lab {
     }
     if (path.endsWith('/permissions')) {
       return _json({
-        '/': {'VM.Audit': 1, 'VM.PowerMgmt': 1, 'Sys.Audit': 1},
+        '/': {
+          'VM.Audit': 1,
+          'VM.Console': 1,
+          'VM.PowerMgmt': 1,
+          'Sys.Audit': 1,
+        },
       });
     }
     if (path.endsWith('/cluster/status')) {
@@ -97,7 +106,9 @@ class _Lab {
       return _json([
         for (var i = 0; i < 2; i++)
           {
-            'type': 'qemu',
+            'type': lxc ? 'lxc' : 'qemu',
+            'maxcpu': 4,
+            'maxdisk': 65536 * mib,
             'vmid': 100 + i,
             'name': i == 0 ? 'WindowsServer2019' : 'debian13',
             'node': standalone
@@ -159,6 +170,9 @@ class _Lab {
         profile: p,
         client: MockClient((request) async {
           final i = int.parse(p.id);
+          if (protection != null && request.url.path.contains('/nodes/')) {
+            return protection!(i, request);
+          }
           if (ports.isEmpty) return respond(i, request.url);
           return HttpOverrides.runWithHttpOverrides(
             () => http.get(
@@ -178,6 +192,7 @@ class _Lab {
 }
 
 void main() {
+  _protectionCases();
   test('identity requires a matching complete multi-member signature', () {
     final lab = _Lab();
     final rows = lab.members(1);
@@ -403,9 +418,9 @@ void main() {
         );
       }
       await capture('resources');
-      expect(find.text('v0.6.1'), findsOneWidget);
-      expect(find.textContaining('+13'), findsNothing);
-      expect(find.textContaining('build 13'), findsNothing);
+      expect(find.text('v0.7.0'), findsOneWidget);
+      expect(find.textContaining('+14'), findsNothing);
+      expect(find.textContaining('build 14'), findsNothing);
       if (size.width != 320) {
         expect(find.text('pve1 · 2 台资源'), findsOneWidget);
       }

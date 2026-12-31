@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +19,8 @@ import '../features/resources/domain/pve_task.dart';
 import '../presentation/view_models.dart';
 import '../presentation/nodes/node_monitoring_state.dart';
 import '../presentation/nodes/node_power_task.dart';
+
+part 'protection.dart';
 
 final appControllerProvider = ChangeNotifierProvider<AppController>((ref) {
   return AppController()..initialize();
@@ -90,6 +93,9 @@ class AppController extends ChangeNotifier {
   final Future<void> Function(Duration) _operationDelay;
   final Duration guestShutdownTimeout;
   final Duration guestStatusConfirmationTimeout;
+  final _sessionJobs = <String>{};
+  final _recent = <String, RecentJob>{};
+  final _submitting = <String>{};
   final Map<String, NodePowerTaskViewModel> _nodePowerTasks = {};
   final Set<String> _nodeCommandTasks = {};
   final Set<String> _recoveredPowerTasks = {};
@@ -460,6 +466,8 @@ class AppController extends ChangeNotifier {
             id: resource.stableId,
             connectionId: resource.connectionId,
             connectionName: _alias(profile, resource.node),
+            cores: resource.maxCpu,
+            diskBytes: resource.diskBytes,
             physicalId: _physicalId(profile.id, resource.node),
             nodeName: resource.node,
             guestId: resource.vmId.toString(),
@@ -826,6 +834,8 @@ class AppController extends ChangeNotifier {
   }
 
   void _clearConnectionOperations(String connectionId) {
+    _recent.removeWhere((_, j) => j.connection == connectionId);
+    _sessionJobs.removeWhere((key) => !_recent.containsKey(key));
     _hostSnapshots.remove(connectionId);
     final prefix = '$connectionId:';
     _resourceActions.removeWhere((key, _) => key.startsWith(prefix));
@@ -1434,6 +1444,13 @@ class AppController extends ChangeNotifier {
           ResourcePowerAction.shutdown => PveResourceAction.shutdown,
           ResourcePowerAction.reboot => PveResourceAction.reboot,
         },
+      );
+      rememberJob(
+        viewModel,
+        task.upid,
+        resource.type == PveResourceType.qemu
+            ? 'qm${action.name}'
+            : 'vz${action.name}',
       );
       await client.waitForTask(session, task);
       if (!_isActiveClient(profile, client, generation)) return;

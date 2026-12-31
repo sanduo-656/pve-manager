@@ -783,8 +783,6 @@ class InventoryMetric extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           description,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: inventoryText(11, color: PveTheme.secondaryText),
         ),
         const SizedBox(height: 10),

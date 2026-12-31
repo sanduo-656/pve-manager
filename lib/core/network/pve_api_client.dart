@@ -541,9 +541,38 @@ class PveApiClient {
     );
   }
 
+  Future<Object?> nodeRequest(
+    PveSession session,
+    String node,
+    List<String> path, {
+    Map<String, String>? query,
+    Map<String, String>? form,
+    bool delete = false,
+    void Function(int)? total,
+  }) {
+    _requireSessionConnection(session);
+    final segments = ['nodes', node, ...path];
+    if (segments.any((s) => s.isEmpty || s == '.' || s == '..')) {
+      throw const PveProtocolException('路径无效');
+    }
+    return _request(
+      delete
+          ? 'DELETE'
+          : form == null
+          ? 'GET'
+          : 'POST',
+      _uriFromSegments(segments, queryParameters: query),
+      session: session,
+      form: form,
+      operationMayHaveSucceeded: delete || form != null,
+      total: total,
+    );
+  }
+
   Future<Object?> _request(
     String method,
     Uri uri, {
+    void Function(int)? total,
     PveSession? session,
     Map<String, String>? form,
     bool operationMayHaveSucceeded = false,
@@ -569,7 +598,7 @@ class PveApiClient {
       final response = await http.Response.fromStream(
         streamed,
       ).timeout(requestTimeout);
-      return _decodeResponse(response);
+      return _decodeResponse(response, total);
     } on PveException {
       rethrow;
     } on TimeoutException catch (error) {
@@ -616,7 +645,7 @@ class PveApiClient {
     }
   }
 
-  Object? _decodeResponse(http.Response response) {
+  Object? _decodeResponse(http.Response response, void Function(int)? total) {
     Object? decoded;
     try {
       decoded = response.bodyBytes.isEmpty
@@ -650,6 +679,7 @@ class PveApiClient {
         'PVE response does not contain a data field.',
       );
     }
+    total?.call(int.tryParse('${decoded['total']}') ?? 0);
     return decoded['data'];
   }
 

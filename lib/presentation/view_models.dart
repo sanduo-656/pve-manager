@@ -128,9 +128,12 @@ class ResourceViewModel {
       ? nodeName
       : '$connectionName · $nodeName';
   final String? physicalId;
+  final int? cores, diskBytes;
   String get groupId => physicalId ?? connectionId;
   const ResourceViewModel({
     this.physicalId,
+    this.cores,
+    this.diskBytes,
     required this.id,
     required this.connectionId,
     required this.connectionName,
