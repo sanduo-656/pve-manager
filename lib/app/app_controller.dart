@@ -94,6 +94,9 @@ class AppController extends ChangeNotifier {
   final Duration guestShutdownTimeout;
   final Duration guestStatusConfirmationTimeout;
   final _sessionJobs = <String>{};
+  final _powerReads = <String, Object>{};
+  final _livePower =
+      <String, ({String node, ResourceStatus status, DateTime until})>{};
   final _powerRetries = <String, Timer>{};
   final _recent = <String, RecentJob>{};
   final _submitting = <String>{};
@@ -478,7 +481,7 @@ class AppController extends ChangeNotifier {
                 : ResourceKind.lxc,
             status: stale && !_hasConfirmedGuestStop(resource)
                 ? ResourceStatus.unknown
-                : _resourceStatus(resource.status),
+                : _displayPower(resource),
             cpuUsage: stale ? null : resource.cpuUsage,
             memoryUsedBytes: stale ? null : resource.memoryBytes,
             memoryTotalBytes: resource.maxMemoryBytes,
@@ -837,11 +840,17 @@ class AppController extends ChangeNotifier {
   }
 
   void _clearConnectionOperations(String connectionId) {
-    _powerRetries.remove(connectionId)?.cancel();
     _recent.removeWhere((_, j) => j.connection == connectionId);
     _sessionJobs.removeWhere((key) => !_recent.containsKey(key));
     _hostSnapshots.remove(connectionId);
     final prefix = '$connectionId:';
+    _livePower.removeWhere((key, _) => key.startsWith(prefix));
+    _powerReads.removeWhere((key, _) => key.startsWith(prefix));
+    _powerRetries.removeWhere((key, timer) {
+      if (!key.startsWith(prefix)) return false;
+      timer.cancel();
+      return true;
+    });
     _resourceActions.removeWhere((key, _) => key.startsWith(prefix));
     _nodeActions.removeWhere((key, _) => key.startsWith(prefix));
     _operationTokens.removeWhere((key, _) => key.startsWith(prefix));
@@ -2261,6 +2270,7 @@ class AppController extends ChangeNotifier {
     PveSession session,
   ) async {
     final token = Object();
+    final requestedAt = _now();
     _resourceSampleTokens[profile.id] = token;
     try {
       final resources = {
@@ -2269,6 +2279,13 @@ class AppController extends ChangeNotifier {
       }.values.toList();
       if (_isActiveClient(profile, client, generation) &&
           identical(_resourceSampleTokens[profile.id], token)) {
+        // Keep raw samples for write preconditions. Current reads take
+        // precedence for display while cluster inventory can still lag.
+        _livePower.removeWhere(
+          (key, value) =>
+              key.startsWith('${profile.id}:') &&
+              !requestedAt.isBefore(value.until),
+        );
         _resources[profile.id] = resources;
         _resourceRefreshErrors.remove(profile.id);
         _resourceUpdatedAt[profile.id] = _now();

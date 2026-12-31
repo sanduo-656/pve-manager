@@ -56,6 +56,77 @@ void phaseTwo() {
     expect(lab.submissions, 0);
   });
 
+  testWidgets(
+    'current status wins over stale inventory after pause and resume',
+    (tester) async {
+      final lab = _ProtectionLab()..finished = true;
+      await lab.init();
+      final c = lab.controller;
+      final r = c.resourceViewModels.first;
+      c.selectResource(r);
+      var paused = true;
+      var reads = 0;
+      lab.protection = (i, req) {
+        if (!req.url.path.endsWith('/status/current')) {
+          return lab.handle(i, req);
+        }
+        expect(req.method, 'GET');
+        expect(req.url.path, endsWith('/nodes/pve1/qemu/100/status/current'));
+        reads++;
+        return _json({'status': 'running', if (paused) 'qmpstatus': 'paused'});
+      };
+      await c.pollJob(c.rememberJob(r, 'UPID:pve1:pause:', 'qmpause'));
+      expect(c.selectedResource?.status, ResourceStatus.paused);
+      expect(
+        c.resourceViewModels.where((v) => v.status == ResourceStatus.paused),
+        hasLength(1),
+      );
+      await c.refreshAll();
+      expect(c.selectedResource?.status, ResourceStatus.paused);
+      lab.paused = true;
+      paused = false;
+      await c.pollJob(c.rememberJob(r, 'UPID:pve1:resume:', 'qmresume'));
+      expect(c.selectedResource?.status, ResourceStatus.running);
+      await c.refreshAll();
+      expect(c.selectedResource?.status, ResourceStatus.running);
+      await tester.pump(const Duration(seconds: 5));
+      expect(reads, 2);
+      expect(lab.submissions, 0);
+      c.dispose();
+    },
+  );
+
+  testWidgets(
+    'opposite current status allows only two delayed reads per guest',
+    (tester) async {
+      final lab = _ProtectionLab()..finished = true;
+      await lab.init();
+      final c = lab.controller;
+      final r = c.resourceViewModels.first;
+      var reads = 0;
+      lab.protection = (i, req) {
+        if (!req.url.path.endsWith('/status/current')) {
+          return lab.handle(i, req);
+        }
+        reads++;
+        return _json({'status': 'running'});
+      };
+      await c.pollJob(c.rememberJob(r, 'UPID:pve1:stop:', 'qmstop'));
+      expect(reads, 1);
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(reads, 2);
+      await tester.pump(const Duration(milliseconds: 2500));
+      expect(reads, 3);
+      await tester.pump(const Duration(seconds: 5));
+      expect(reads, 3);
+      await c.pollJob(c.rememberJob(r, 'UPID:pve1:pause:', 'qmpause'));
+      c.dispose();
+      await tester.pump(const Duration(seconds: 5));
+      expect(reads, 4);
+      expect(lab.submissions, 0);
+    },
+  );
+
   test('phase2 MAC validation packet and isolated preferences', () async {
     SharedPreferences.setMockInitialValues({});
     const mac = '02:00:5E:10:20:30';
@@ -271,11 +342,33 @@ void phaseTwo() {
       lab.protection = (i, req) => req.url.path.endsWith('/status/current')
           ? _json({'qmpstatus': 'paused', 'status': 'running'})
           : lab.handle(i, req);
+      lab.finished = true;
+      await c.pollJob(
+        c.rememberJob(c.selectedResource!, 'UPID:pve1:pause:', 'qmpause'),
+      );
+      await tester.pumpAndSettle();
+      final pausedBadges = tester
+          .widgetList<ResourceStatusBadge>(find.byType(ResourceStatusBadge))
+          .where((badge) => badge.status == ResourceStatus.paused);
+      expect(pausedBadges.any((badge) => !badge.compact), isTrue);
+      if (pad) expect(pausedBadges.any((badge) => badge.compact), isTrue);
       await tap(find.byTooltip('更多'));
+      expect(c.selectedResource?.status, ResourceStatus.paused);
+      expect(find.text('已暂停', skipOffstage: false), findsWidgets);
       expect(enabled('暂停虚拟机（当前已暂停）'), isFalse);
       expect(enabled('恢复运行'), isTrue);
       await tap(find.text('恢复运行'));
       await tap(find.text('取消'));
+      expect(find.text('已暂停'), findsWidgets);
+      lab.protection = (i, req) => req.url.path.endsWith('/status/current')
+          ? _json({'status': 'running'})
+          : lab.handle(i, req);
+      await tap(find.byTooltip('更多'));
+      expect(enabled('暂停虚拟机'), isTrue);
+      expect(c.selectedResource?.status, ResourceStatus.running);
+      await tap(find.widgetWithText(ListTile, '暂停虚拟机'));
+      await tap(find.text('取消'));
+      expect(find.text('已暂停'), findsNothing);
       lab.protection = lab.handle;
       expect(lab.submissions, 0);
       lab.offlineSecond = true;

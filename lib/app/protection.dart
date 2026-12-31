@@ -346,25 +346,63 @@ extension Protection on AppController {
           r.status == ResourceStatus.stopped) &&
       !r.isBusy;
 
-  // Cluster inventory can still report running while QMP is paused.
-  Future<ResourceStatus> currentPowerState(ResourceViewModel r) async {
-    if (r.kind != ResourceKind.qemu ||
-        !r.isRunning && r.status != ResourceStatus.paused) {
-      return r.status;
-    }
+  ResourceStatus _displayPower(PveResource resource) {
+    final live = _livePower[resource.stableId];
+    return live != null && live.node == resource.node
+        ? live.status
+        : AppController._resourceStatus(resource.status);
+  }
+
+  Future<ResourceStatus?> _readPower(PveResource resource) async {
+    final key = resource.stableId;
+    final id = resource.connectionId;
+    final client = _clients[id];
+    final token = _powerReads[key] = Object();
     try {
-      final data = await _fetch(r, [..._guest(r), 'status', 'current']);
-      if (data is Map) {
-        if (data['status'] == 'stopped') return ResourceStatus.stopped;
-        if (data['qmpstatus'] == 'paused' || data['status'] == 'paused') {
-          return ResourceStatus.paused;
-        }
-        if (data['qmpstatus'] == 'running') return ResourceStatus.running;
+      final data = await _readNode(
+        id,
+        (c, s) => c.nodeRequest(s, resource.node, [
+          resource.type.name,
+          resource.vmId.toString(),
+          'status',
+          'current',
+        ]),
+      );
+      if (_disposed ||
+          client != _clients[id] ||
+          _powerReads[key] != token ||
+          _findResource(key)?.node != resource.node ||
+          data is! Map) {
+        return null;
       }
+      final status = switch ((data['status'], data['qmpstatus'])) {
+        ('stopped', _) => ResourceStatus.stopped,
+        ('paused' || 'suspended', _) || (_, 'paused') => ResourceStatus.paused,
+        ('running', _) || (_, 'running') => ResourceStatus.running,
+        _ => null,
+      };
+      if (status != null) {
+        _livePower[key] = (
+          node: resource.node,
+          status: status,
+          until: _now().add(const Duration(seconds: 6)),
+        );
+        _notify();
+      }
+      return status;
     } on Object {
-      // An audit-only read may be denied. Keep the verified inventory state.
+      // The inventory remains usable when VM.Audit is unavailable.
+      return null;
+    } finally {
+      if (_powerReads[key] == token) _powerReads.remove(key);
     }
-    return r.status;
+  }
+
+  Future<ResourceStatus> currentPowerState(ResourceViewModel r) async {
+    final resource = _findResource(r.id);
+    if (resource == null || resource.node != r.nodeName) return r.status;
+    return await _readPower(resource) ??
+        _displayPower(_findResource(r.id) ?? resource);
   }
 
   bool allowsExtra(ResourceViewModel r, String op, {ResourceStatus? state}) {
@@ -390,7 +428,8 @@ extension Protection on AppController {
       "${r.kind == ResourceKind.qemu ? 'qm' : 'vz'}$op",
       [..._guest(r), 'status', op],
       {},
-      validate: (live) => allowsExtra(live, op, state: state),
+      expectedStatus: state,
+      validate: (live) => allowsExtra(live, op),
     );
   }
 
@@ -417,6 +456,7 @@ extension Protection on AppController {
     List<String> path,
     Map<String, String> form, {
     bool delete = false,
+    ResourceStatus? expectedStatus,
     bool Function(ResourceViewModel)? validate,
   }) async {
     final id = r.connectionId;
@@ -447,7 +487,7 @@ extension Protection on AppController {
             .where((item) => item.id == r.id)
             .firstOrNull;
         if (live == null ||
-            live.status != r.status ||
+            live.status != (expectedStatus ?? r.status) ||
             live.kind != r.kind ||
             !validate(live)) {
           throw const PveApiException('资源状态已变化，请刷新');
@@ -587,59 +627,64 @@ extension Protection on AppController {
 
   Future<void> _refreshPowerJob(
     RecentJob job, {
-    bool retry = true,
+    int attempt = 0,
     ValueChanged<Timer>? onRetry,
   }) async {
-    if (_disposed ||
-        !const {
-          'qmpause',
-          'qmsuspend',
-          'qmresume',
-          'qmstart',
-          'qmstop',
-          'qmshutdown',
-          'qmreboot',
-          'vzstart',
-          'vzstop',
-          'vzshutdown',
-          'vzreboot',
-        }.contains(job.action)) {
-      return;
-    }
+    final expected = switch (job.action) {
+      'qmpause' || 'qmsuspend' => ResourceStatus.paused,
+      'qmresume' ||
+      'qmstart' ||
+      'qmreboot' ||
+      'vzstart' ||
+      'vzreboot' => ResourceStatus.running,
+      'qmstop' ||
+      'qmshutdown' ||
+      'vzstop' ||
+      'vzshutdown' => ResourceStatus.stopped,
+      _ => null,
+    };
+    if (_disposed || expected == null) return;
     final id = job.connection;
     final profile = profileById(id);
     final client = _clients[id];
     final session = _sessions[id];
     if (profile == null || client == null || session == null) return;
     final generation = _clientGenerations[id] ?? 0;
-    PveResourceStatus? status() => _resources[id]
-        ?.where((r) => r.node == job.node && r.vmId.toString() == job.guest)
-        .firstOrNull
-        ?.status;
-    final before = status();
+    final type = job.action.startsWith('vz') ? 'lxc' : 'qemu';
+    final key = '$id:$type:${job.guest}';
+    _powerRetries.remove(key)?.cancel();
+    final resource = _findResource(key);
+    final current = resource != null && resource.node == job.node
+        ? _readPower(resource)
+        : null;
     try {
       await _sampleResources(profile, client, generation, session);
     } on Object {
-      // A failed inventory read cannot change the completed task result.
-      _notify();
+      // An inventory failure must not suppress a successful current read.
+    }
+    final status = await current;
+    if (!_isActiveClient(profile, client, generation)) return;
+    _notify();
+    final latest = _findResource(key);
+    if (_powerRetries[key]?.isActive == true ||
+        latest == null ||
+        latest.node != job.node ||
+        _displayPower(latest) == expected ||
+        attempt >= (status == null ? 1 : 2)) {
       return;
     }
-    if (!_isActiveClient(profile, client, generation)) return;
-    if (retry && before != null && status() == before) {
-      // One inventory read covers all guests on this connection.
-      _powerRetries.remove(id)?.cancel();
-      final timer = _powerRetries[id] = Timer(
-        const Duration(milliseconds: 1500),
-        () {
-          _powerRetries.remove(id);
-          if (_isActiveClient(profile, client, generation)) {
-            unawaited(_refreshPowerJob(job, retry: false));
-          }
-        },
-      );
-      onRetry?.call(timer);
-    }
-    _notify();
+    final timer = _powerRetries[key] = Timer(
+      Duration(milliseconds: attempt == 0 ? 1500 : 2500),
+      () {
+        _powerRetries.remove(key);
+        if (_isActiveClient(profile, client, generation)) {
+          unawaited(
+            _refreshPowerJob(job, attempt: attempt + 1, onRetry: onRetry),
+          );
+        }
+      },
+    );
+    onRetry?.call(timer);
   }
 
   Future<String> logTail(RecentJob j) => _readNode(j.connection, (c, s) async {

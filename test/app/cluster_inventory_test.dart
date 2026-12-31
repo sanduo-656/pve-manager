@@ -20,6 +20,7 @@ import 'package:pve_manager/features/nodes/domain/cluster_identity.dart';
 import 'package:pve_manager/presentation/view_models.dart';
 import 'package:pve_manager/presentation/widgets/workbench_controls.dart';
 import 'package:pve_manager/presentation/widgets/inventory_widgets.dart';
+import 'package:pve_manager/presentation/widgets/status_badge.dart';
 
 import '../support/rt2w7_acceptance.dart' show loadRt2w7Fonts, captureRt2w7Png;
 
@@ -438,7 +439,7 @@ void main() {
       }
       await capture('resources');
       expect(find.text('v0.7.1'), findsOneWidget);
-      expect(find.textContaining('+19'), findsNothing);
+      expect(find.textContaining('+20'), findsNothing);
       expect(find.textContaining('build 18'), findsNothing);
       if (size.width != 320) {
         expect(find.text('pve1 · 2 台资源'), findsOneWidget);

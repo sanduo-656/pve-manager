@@ -3,6 +3,6 @@
 abstract final class AppInfo {
   static const name = 'PVE 管家';
   static const version = '0.7.1';
-  static const buildNumber = 19;
+  static const buildNumber = 20;
   static const displayName = '$name v$version';
 }
