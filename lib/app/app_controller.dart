@@ -94,6 +94,7 @@ class AppController extends ChangeNotifier {
   final Duration guestShutdownTimeout;
   final Duration guestStatusConfirmationTimeout;
   final _sessionJobs = <String>{};
+  final _powerRetries = <String, Timer>{};
   final _recent = <String, RecentJob>{};
   final _submitting = <String>{};
   final Map<String, NodePowerTaskViewModel> _nodePowerTasks = {};
@@ -836,6 +837,7 @@ class AppController extends ChangeNotifier {
   }
 
   void _clearConnectionOperations(String connectionId) {
+    _powerRetries.remove(connectionId)?.cancel();
     _recent.removeWhere((_, j) => j.connection == connectionId);
     _sessionJobs.removeWhere((key) => !_recent.containsKey(key));
     _hostSnapshots.remove(connectionId);
@@ -1464,7 +1466,7 @@ class AppController extends ChangeNotifier {
           ResourcePowerAction.reboot => PveResourceAction.reboot,
         },
       );
-      rememberJob(
+      final job = rememberJob(
         viewModel,
         task.upid,
         resource.type == PveResourceType.qemu
@@ -1474,8 +1476,9 @@ class AppController extends ChangeNotifier {
       await client.waitForTask(session, task);
       if (!_isActiveClient(profile, client, generation)) return;
       _operationMessages[viewModel.id] = '操作已完成。';
-      if (_isActiveClient(profile, client, generation)) {
-        await _refreshConnection(profile);
+      if (_recent[job.key]?.running == true) {
+        _recent[job.key] = job.stopped('OK');
+        await _refreshPowerJob(job);
       }
     } on Object catch (error) {
       if (!_isActiveClient(profile, client, generation)) return;
@@ -2924,6 +2927,10 @@ class AppController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    for (final timer in _powerRetries.values) {
+      timer.cancel();
+    }
+    _powerRetries.clear();
     _refreshTimer?.cancel();
     _pendingClient?.close();
     for (final client in _clients.values) {

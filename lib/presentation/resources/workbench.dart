@@ -43,6 +43,17 @@ class _WorkbenchState extends State<_Workbench> {
   final name = TextEditingController(), description = TextEditingController();
   bool memory = false, busy = false, polling = false, active = false;
   Timer? timer;
+  final _retries = <Timer>{};
+
+  void _trackRetry(Timer retry) {
+    if (!mounted) {
+      retry.cancel();
+      return;
+    }
+    _retries.removeWhere((t) => !t.isActive);
+    _retries.add(retry);
+  }
+
   List<RecentJob> get jobs => widget.controller?.jobs(widget.resource) ?? [];
   bool get wide => widget.page == 0 && AdaptiveMasterDetail.isDualPane(context);
   String get target =>
@@ -74,6 +85,9 @@ class _WorkbenchState extends State<_Workbench> {
   void dispose() {
     timer?.cancel();
     debounce?.cancel();
+    for (final retry in _retries) {
+      retry.cancel();
+    }
     for (final p in periods) {
       p.dispose();
     }
@@ -106,7 +120,7 @@ class _WorkbenchState extends State<_Workbench> {
     await Future.wait(
       pending.map((j) async {
         try {
-          await c.pollJob(j);
+          await c.pollJob(j, onRetry: _trackRetry);
         } on Object {
           failed = true;
         }
@@ -139,7 +153,7 @@ class _WorkbenchState extends State<_Workbench> {
 
   Future<void> loadJobs() async {
     try {
-      await c.loadJobs(widget.resource);
+      await c.loadJobs(widget.resource, _trackRetry);
       jobsReady = true;
       jobError = null;
     } on Object {
@@ -403,7 +417,7 @@ class _WorkbenchState extends State<_Workbench> {
         if (r.kind == ResourceKind.qemu) ...[
           item(
             'suspend',
-            '暂停虚拟机',
+            current == ResourceStatus.paused ? '暂停虚拟机（当前已暂停）' : '暂停虚拟机',
             Icons.pause,
             c.allowsExtra(r, 'suspend', state: current),
           ),

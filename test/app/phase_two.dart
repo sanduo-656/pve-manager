@@ -1,6 +1,61 @@
 part of 'cluster_inventory_test.dart';
 
 void phaseTwo() {
+  test('pause task names in both languages', () {
+    final previous = preferences.english;
+    addTearDown(() => preferences.english = previous);
+    for (final action in ['qmpause', 'qmsuspend']) {
+      final job = RecentJob(
+        '1',
+        'a',
+        'node',
+        'host',
+        'id',
+        action,
+        '100',
+        0,
+        null,
+      );
+      preferences.english = false;
+      expect(tr(job.label), '暂停虚拟机');
+      preferences.english = true;
+      expect(tr(job.label), 'Suspend VM');
+      expect(tr('暂停虚拟机（当前已暂停）'), 'Suspend VM (paused)');
+    }
+  });
+  testWidgets('stopped power jobs refresh one connection once plus one retry', (
+    tester,
+  ) async {
+    final lab = _ProtectionLab();
+    await lab.init();
+    final c = lab.controller;
+    final r = c.resourceViewModels.first;
+    final id = int.parse(r.connectionId);
+    lab.reads.clear();
+    final job = c.rememberJob(r, 'UPID:pve1:pause:', 'qmpause');
+    await c.pollJob(job);
+    expect(lab.reads, isEmpty);
+    lab.finished = true;
+    await c.pollJob(job);
+    await c.pollJob(job);
+    expect(lab.reads, [id]);
+    await tester.pump(const Duration(milliseconds: 1499));
+    expect(lab.reads, [id]);
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump(const Duration(seconds: 3));
+    expect(lab.reads, [id, id]);
+    lab.paused = true;
+    await c.pollJob(c.rememberJob(r, 'UPID:pve1:suspend:', 'qmsuspend'));
+    expect(c.resourceViewModels.first.status, ResourceStatus.paused);
+    await tester.pump(const Duration(seconds: 2));
+    expect(lab.reads.length, 3);
+    await c.pollJob(c.rememberJob(r, 'UPID:pve1:resume:', 'qmresume'));
+    c.dispose();
+    await tester.pump(const Duration(seconds: 2));
+    expect(lab.reads.length, 4);
+    expect(lab.submissions, 0);
+  });
+
   test('phase2 MAC validation packet and isolated preferences', () async {
     SharedPreferences.setMockInitialValues({});
     const mac = '02:00:5E:10:20:30';
@@ -196,6 +251,16 @@ void phaseTwo() {
       expect(find.text('确认迁移到 pve2'), findsOneWidget);
       await tap(find.text('取消'));
       await tap(find.byTooltip('更多'));
+      bool enabled(String label) => tester
+          .widget<ListTile>(
+            find.ancestor(
+              of: find.text(label),
+              matching: find.byType(ListTile),
+            ),
+          )
+          .enabled;
+      expect(enabled('恢复运行（当前未暂停）'), isFalse);
+      expect(enabled('暂停虚拟机'), isTrue);
       await tap(find.text('暂停虚拟机'));
       expect(find.text('确认暂停虚拟机？'), findsOneWidget);
       await tap(find.text('取消'));
@@ -203,6 +268,15 @@ void phaseTwo() {
       await tap(find.text('强制停止（硬断电）'));
       expect(find.textContaining('文件系统损坏'), findsOneWidget);
       await tap(find.text('取消'));
+      lab.protection = (i, req) => req.url.path.endsWith('/status/current')
+          ? _json({'qmpstatus': 'paused', 'status': 'running'})
+          : lab.handle(i, req);
+      await tap(find.byTooltip('更多'));
+      expect(enabled('暂停虚拟机（当前已暂停）'), isFalse);
+      expect(enabled('恢复运行'), isTrue);
+      await tap(find.text('恢复运行'));
+      await tap(find.text('取消'));
+      lab.protection = lab.handle;
       expect(lab.submissions, 0);
       lab.offlineSecond = true;
       await c.refreshAll();

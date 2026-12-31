@@ -1,5 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pve_manager/app/preferences.dart';
+import 'package:pve_manager/app/l10n.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -436,8 +437,8 @@ void main() {
         );
       }
       await capture('resources');
-      expect(find.text('v0.7.0'), findsOneWidget);
-      expect(find.textContaining('+18'), findsNothing);
+      expect(find.text('v0.7.1'), findsOneWidget);
+      expect(find.textContaining('+19'), findsNothing);
       expect(find.textContaining('build 18'), findsNothing);
       if (size.width != 320) {
         expect(find.text('pve1 · 2 台资源'), findsOneWidget);

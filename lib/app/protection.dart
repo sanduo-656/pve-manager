@@ -99,7 +99,7 @@ class RecentJob {
     'qmstart' || 'vzstart' => '开机',
     'qmshutdown' || 'vzshutdown' => '正常关机',
     'qmreboot' || 'vzreboot' => '重启',
-    'qmsuspend' => '暂停虚拟机',
+    'qmpause' || 'qmsuspend' => '暂停虚拟机',
     'qmresume' => '恢复运行',
     'qmstop' || 'vzstop' => '停止',
     'startall' => '批量启动',
@@ -468,7 +468,7 @@ extension Protection on AppController {
     }
   }
 
-  void rememberJob(ResourceViewModel r, String upid, String action) {
+  RecentJob rememberJob(ResourceViewModel r, String upid, String action) {
     final job = RecentJob(
       r.connectionId,
       r.groupId,
@@ -483,6 +483,7 @@ extension Protection on AppController {
     _sessionJobs.add(job.key);
     _recent[job.key] = job;
     _notify();
+    return job;
   }
 
   List<RecentJob> jobs([ResourceViewModel? r]) =>
@@ -492,7 +493,10 @@ extension Protection on AppController {
           )
           .toList()
         ..sort((a, b) => b.started.compareTo(a.started));
-  Future<void> loadJobs([ResourceViewModel? resource]) async {
+  Future<void> loadJobs([
+    ResourceViewModel? resource,
+    ValueChanged<Timer>? onRetry,
+  ]) async {
     final targets = <String, ({String id, String node, String host})>{};
     if (resource != null) {
       targets[resource.groupId] = (
@@ -554,12 +558,15 @@ extension Protection on AppController {
             exit == null ? null : safeTaskText(exit),
           );
           _recent[job.key] = job;
+          if (old != null && old.running && !job.running) {
+            await _refreshPowerJob(job, onRetry: onRetry);
+          }
         }
       }),
     );
   }
 
-  Future<void> pollJob(RecentJob j) async {
+  Future<void> pollJob(RecentJob j, {ValueChanged<Timer>? onRetry}) async {
     if (_recent[j.key]?.running != true) return;
     final result = await _readNode(
       j.connection,
@@ -570,18 +577,69 @@ extension Protection on AppController {
     );
     if (result.isComplete && _recent[j.key]?.running == true) {
       _recent[j.key] = j.stopped(safeTaskText(result.exitStatus ?? '结果未知'));
-      if (const {
-        'qmigrate',
-        'qmmigrate',
-        'vzmigrate',
-        'qmsuspend',
-        'qmresume',
-        'qmstop',
-        'vzstop',
-      }.contains(j.action)) {
+      if (const {'qmigrate', 'qmmigrate', 'vzmigrate'}.contains(j.action)) {
         await refreshAll();
+      } else {
+        await _refreshPowerJob(j, onRetry: onRetry);
       }
     }
+  }
+
+  Future<void> _refreshPowerJob(
+    RecentJob job, {
+    bool retry = true,
+    ValueChanged<Timer>? onRetry,
+  }) async {
+    if (_disposed ||
+        !const {
+          'qmpause',
+          'qmsuspend',
+          'qmresume',
+          'qmstart',
+          'qmstop',
+          'qmshutdown',
+          'qmreboot',
+          'vzstart',
+          'vzstop',
+          'vzshutdown',
+          'vzreboot',
+        }.contains(job.action)) {
+      return;
+    }
+    final id = job.connection;
+    final profile = profileById(id);
+    final client = _clients[id];
+    final session = _sessions[id];
+    if (profile == null || client == null || session == null) return;
+    final generation = _clientGenerations[id] ?? 0;
+    PveResourceStatus? status() => _resources[id]
+        ?.where((r) => r.node == job.node && r.vmId.toString() == job.guest)
+        .firstOrNull
+        ?.status;
+    final before = status();
+    try {
+      await _sampleResources(profile, client, generation, session);
+    } on Object {
+      // A failed inventory read cannot change the completed task result.
+      _notify();
+      return;
+    }
+    if (!_isActiveClient(profile, client, generation)) return;
+    if (retry && before != null && status() == before) {
+      // One inventory read covers all guests on this connection.
+      _powerRetries.remove(id)?.cancel();
+      final timer = _powerRetries[id] = Timer(
+        const Duration(milliseconds: 1500),
+        () {
+          _powerRetries.remove(id);
+          if (_isActiveClient(profile, client, generation)) {
+            unawaited(_refreshPowerJob(job, retry: false));
+          }
+        },
+      );
+      onRetry?.call(timer);
+    }
+    _notify();
   }
 
   Future<String> logTail(RecentJob j) => _readNode(j.connection, (c, s) async {
