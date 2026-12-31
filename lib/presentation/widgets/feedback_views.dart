@@ -1,3 +1,5 @@
+import 'package:pve_manager/app/l10n.dart';
+import '../theme/pve_theme.dart';
 import 'package:flutter/material.dart';
 
 import '../view_models.dart';
@@ -57,14 +59,14 @@ class PaneStateView extends StatelessWidget {
                 ),
               const SizedBox(height: 20),
               Text(
-                state.title ?? fallbackTitle,
+                tr(state.title ?? fallbackTitle),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               if (state.message case final message?) ...[
                 const SizedBox(height: 10),
                 Text(
-                  message,
+                  tr(message),
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: colors.onSurfaceVariant,
@@ -83,7 +85,7 @@ class PaneStateView extends StatelessWidget {
                     PaneStatus.certificateRequired => Icons.policy_outlined,
                     _ => Icons.refresh,
                   }),
-                  label: Text(state.actionLabel!),
+                  label: Text(tr(state.actionLabel!)),
                 ),
               ],
             ],
@@ -118,21 +120,23 @@ class PartialErrorBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            const Icon(Icons.warning_amber, color: Color(0xFFB54708)),
+            Icon(Icons.warning_amber, color: PveTheme.warnText),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    remaining > 0
-                        ? '${first.title}，另有 $remaining 项异常'
-                        : first.title,
+                    tr(
+                      remaining > 0
+                          ? '${first.title}，另有 $remaining 项异常'
+                          : first.title,
+                    ),
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    first.message,
+                    tr(first.message),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall,
@@ -144,7 +148,7 @@ class PartialErrorBanner extends StatelessWidget {
               TextButton.icon(
                 onPressed: () => onRetry!(),
                 icon: const Icon(Icons.refresh),
-                label: const Text('重试'),
+                label: Text(tr('重试')),
               ),
           ],
         ),
@@ -184,7 +188,7 @@ class OperationNotice extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              message,
+              tr(message),
               style: TextStyle(
                 color: isError
                     ? colors.onErrorContainer

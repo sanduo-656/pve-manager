@@ -1,3 +1,4 @@
+import 'package:pve_manager/app/l10n.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/pve_theme.dart';
@@ -188,7 +189,7 @@ class HostSwitcherLine extends StatelessWidget {
             if (summary != null)
               Expanded(
                 child: Text(
-                  summary,
+                  tr(summary),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: inventoryText(11, color: PveTheme.secondaryText),
@@ -198,7 +199,7 @@ class HostSwitcherLine extends StatelessWidget {
               const Spacer(),
             const SizedBox(width: 8),
             Text(
-              updatedLabel,
+              tr(updatedLabel),
               style: inventoryText(11, color: PveTheme.secondaryText),
             ),
           ],
@@ -239,7 +240,7 @@ class _SwitcherPill extends StatelessWidget {
     selected: selected,
     label: label,
     child: Material(
-      color: selected ? PveTheme.textColor : Colors.white,
+      color: selected ? PveTheme.darkButton : PveTheme.card,
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         onTap: onTap,
@@ -269,7 +270,7 @@ class _SwitcherPill extends StatelessWidget {
               ],
               Flexible(
                 child: Text(
-                  label,
+                  tr(label),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: inventoryText(
@@ -307,7 +308,7 @@ Future<void> showHostPickerSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: Colors.white,
+    backgroundColor: PveTheme.card,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -394,7 +395,7 @@ class _HostPickerSheetState extends State<_HostPickerSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    '切换主机（${widget.connections.length}）',
+                    tr('切换主机（${widget.connections.length}）'),
                     style: inventoryText(
                       18,
                       weight: FontWeight.w700,
@@ -403,9 +404,9 @@ class _HostPickerSheetState extends State<_HostPickerSheet> {
                   ),
                 ),
                 IconButton(
-                  tooltip: '关闭',
+                  tooltip: tr('关闭'),
                   onPressed: () => Navigator.pop(context),
-                  icon: const PveIcon(
+                  icon: PveIcon(
                     PveIconName.x,
                     size: 18,
                     color: PveTheme.secondaryText,
@@ -420,8 +421,8 @@ class _HostPickerSheetState extends State<_HostPickerSheet> {
               padding: const WidgetStatePropertyAll(
                 EdgeInsets.symmetric(horizontal: 10),
               ),
-              hintText: '搜索别名、节点名或地址',
-              leading: const PveIcon(
+              hintText: tr('搜索别名、节点名或地址'),
+              leading: PveIcon(
                 PveIconName.search,
                 size: 16,
                 color: PveTheme.hintText,
@@ -440,10 +441,9 @@ class _HostPickerSheetState extends State<_HostPickerSheet> {
                     dotColor: PveTheme.primaryBlue,
                     onTap: () => widget.onSelected(null),
                   ),
-                  const Divider(height: 1, color: PveTheme.dividerColor),
+                  Divider(height: 1, color: PveTheme.dividerColor),
                   for (var i = 0; i < filtered.length; i++) ...[
-                    if (i > 0)
-                      const Divider(height: 1, color: PveTheme.dividerColor),
+                    if (i > 0) Divider(height: 1, color: PveTheme.dividerColor),
                     _PickerRow(
                       title: filtered[i].name,
                       subtitle: [
@@ -460,7 +460,7 @@ class _HostPickerSheetState extends State<_HostPickerSheet> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 28),
                       child: Text(
-                        '没有匹配的主机',
+                        tr('没有匹配的主机'),
                         textAlign: TextAlign.center,
                         style: inventoryText(13, color: PveTheme.secondaryText),
                       ),
@@ -516,7 +516,7 @@ class _PickerRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    title,
+                    tr(title),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: inventoryText(
@@ -530,7 +530,7 @@ class _PickerRow extends StatelessWidget {
                   if (subtitle.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
-                      subtitle,
+                      tr(subtitle),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: inventoryText(
@@ -546,11 +546,7 @@ class _PickerRow extends StatelessWidget {
             if (trailing != null) ...[const SizedBox(width: 8), trailing!],
             if (selected) ...[
               const SizedBox(width: 8),
-              const PveIcon(
-                PveIconName.check,
-                size: 16,
-                color: PveTheme.primaryBlue,
-              ),
+              PveIcon(PveIconName.check, size: 16, color: PveTheme.primaryBlue),
             ],
           ],
         ),

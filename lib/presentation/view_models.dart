@@ -252,6 +252,8 @@ class NodeViewModel {
     required this.name,
     required this.status,
     this.cpuUsage,
+    this.rootBytes,
+    this.rootCapacity,
     this.memoryUsedBytes,
     this.memoryTotalBytes,
     this.uptime,
@@ -266,6 +268,7 @@ class NodeViewModel {
   final String name;
   final NodeStatus status;
   final double? cpuUsage;
+  final int? rootBytes, rootCapacity;
   final int? memoryUsedBytes;
   final int? memoryTotalBytes;
   final Duration? uptime;

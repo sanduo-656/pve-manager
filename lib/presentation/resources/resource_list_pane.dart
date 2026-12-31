@@ -1,3 +1,4 @@
+import 'package:pve_manager/app/l10n.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/pve_theme.dart';
@@ -199,8 +200,8 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                     hintStyle: WidgetStatePropertyAll(
                       inventoryText(13, color: PveTheme.hintText),
                     ),
-                    hintText: '搜索名称、VMID 或主机别名',
-                    leading: const Padding(
+                    hintText: tr('搜索名称、VMID 或主机别名'),
+                    leading: Padding(
                       padding: EdgeInsets.only(left: 4),
                       child: PveIcon(
                         PveIconName.search,
@@ -211,7 +212,7 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                     trailing: [
                       if (widget.filter.query.isNotEmpty)
                         IconButton(
-                          tooltip: '清除搜索',
+                          tooltip: tr('清除搜索'),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints.tightFor(
                             width: 28,
@@ -223,7 +224,7 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                               widget.filter.copyWith(query: ''),
                             );
                           },
-                          icon: const PveIcon(
+                          icon: PveIcon(
                             PveIconName.x,
                             size: 16,
                             color: PveTheme.secondaryText,
@@ -350,7 +351,7 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                   child: Row(
                     children: [
                       Text(
-                        '${widget.connections.length} 台主机分组',
+                        tr('${widget.connections.length} 台主机分组'),
                         style: inventoryText(
                           11.5,
                           color: PveTheme.secondaryText,
@@ -373,7 +374,7 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                           }
                         }),
                         child: Text(
-                          allCollapsed ? '全部展开' : '全部折叠',
+                          tr(allCollapsed ? '全部展开' : '全部折叠'),
                           style: inventoryText(
                             11.5,
                             color: PveTheme.primaryBlue,
@@ -435,7 +436,7 @@ class _ResourceListPaneState extends State<ResourceListPane> {
                                 index++
                               ) ...[
                                 if (index > 0)
-                                  const Divider(
+                                  Divider(
                                     height: 1,
                                     thickness: 1,
                                     color: PveTheme.dividerColor,
@@ -462,7 +463,7 @@ class _ResourceListPaneState extends State<ResourceListPane> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                 child: Text(
-                  '显示 ${visible.length} / ${scoped.length} 台资源',
+                  tr('显示 ${visible.length} / ${scoped.length} 台资源'),
                   textAlign: TextAlign.center,
                   style: inventoryText(11, color: PveTheme.secondaryText),
                 ),
@@ -547,7 +548,7 @@ class _ResourceHostGroup extends StatelessWidget {
           child: Column(
             children: [
               Material(
-                color: const Color(0xFFFAFBFD),
+                color: PveTheme.fieldFill,
                 child: InkWell(
                   onTap: onToggleCollapse,
                   child: Padding(
@@ -579,7 +580,7 @@ class _ResourceHostGroup extends StatelessWidget {
                               ),
                               const SizedBox(height: 1),
                               Text(
-                                subtitle,
+                                tr(subtitle),
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
                                 style: inventoryText(
@@ -595,7 +596,7 @@ class _ResourceHostGroup extends StatelessWidget {
                           ConnectionStatusBadge(host.status),
                         if (onRetry != null)
                           IconButton(
-                            tooltip: '重试 ${host.name}',
+                            tooltip: tr('重试 ${host.name}'),
                             constraints: const BoxConstraints.tightFor(
                               width: 32,
                               height: 32,
@@ -613,7 +614,7 @@ class _ResourceHostGroup extends StatelessWidget {
                           ),
                         RotatedBox(
                           quarterTurns: collapsed ? 3 : 0,
-                          child: const PveIcon(
+                          child: PveIcon(
                             PveIconName.chevronDown,
                             size: 16,
                             color: PveTheme.hintText,
@@ -646,7 +647,7 @@ class _ResourceHostGroup extends StatelessWidget {
                       const SizedBox(width: 7),
                       Expanded(
                         child: Text(
-                          strip.text,
+                          tr(strip.text),
                           style: inventoryText(11, color: strip.fg),
                         ),
                       ),
@@ -655,7 +656,7 @@ class _ResourceHostGroup extends StatelessWidget {
                 ),
               if (!collapsed) ...[
                 for (var i = 0; i < resources.length; i++) ...[
-                  const Divider(height: 1, color: PveTheme.dividerColor),
+                  Divider(height: 1, color: PveTheme.dividerColor),
                   _ResourceRow(
                     resource: resources[i],
                     showHostName: false,
@@ -665,17 +666,19 @@ class _ResourceHostGroup extends StatelessWidget {
                   ),
                 ],
                 if (resources.isEmpty) ...[
-                  const Divider(height: 1, color: PveTheme.dividerColor),
+                  Divider(height: 1, color: PveTheme.dividerColor),
                   Padding(
                     padding: const EdgeInsets.all(14),
                     child: Text(
-                      host.status == ConnectionStatus.networkUnavailable
-                          ? '主机离线，暂无缓存资源'
-                          : host.status == ConnectionStatus.reconnecting
-                          ? '正在重连，请稍候…'
-                          : idle
-                          ? '暂无虚拟机或容器 · 当前空闲'
-                          : '暂无匹配资源',
+                      tr(
+                        host.status == ConnectionStatus.networkUnavailable
+                            ? '主机离线，暂无缓存资源'
+                            : host.status == ConnectionStatus.reconnecting
+                            ? '正在重连，请稍候…'
+                            : idle
+                            ? '暂无虚拟机或容器 · 当前空闲'
+                            : '暂无匹配资源',
+                      ),
                       style: inventoryText(12, color: PveTheme.secondaryText),
                     ),
                   ),
@@ -754,7 +757,7 @@ class _ResourceRow extends StatelessWidget {
     return Opacity(
       opacity: dimmed ? 0.72 : 1,
       child: Material(
-        color: selected ? PveTheme.primarySoft : Colors.white,
+        color: selected ? PveTheme.selected : PveTheme.card,
         child: InkWell(
           onTap: onTap,
           child: Padding(
@@ -793,7 +796,7 @@ class _ResourceRow extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            meta,
+                            tr(meta),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: inventoryText(

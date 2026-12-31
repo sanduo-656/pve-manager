@@ -525,6 +525,8 @@ class AppController extends ChangeNotifier {
         result.add(
           NodeViewModel(
             id: node.stableId,
+            rootBytes: node.diskBytes,
+            rootCapacity: node.maxDiskBytes,
             connectionId: node.connectionId,
             connectionName: _alias(profile, node.name),
             guestCount:

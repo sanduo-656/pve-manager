@@ -99,12 +99,14 @@ class RecentJob {
     'qmstart' || 'vzstart' => '开机',
     'qmshutdown' || 'vzshutdown' => '正常关机',
     'qmreboot' || 'vzreboot' => '重启',
+    'qmsuspend' => '暂停虚拟机',
+    'qmresume' => '恢复运行',
     'qmstop' || 'vzstop' => '停止',
     'startall' => '批量启动',
     'stopall' => '批量关机',
     'aptupdate' => '更新软件源',
     'vncshell' || 'vncproxy' || 'termproxy' => '控制台',
-    'qmigrate' || 'vzmigrate' => '迁移资源',
+    'qmmigrate' || 'qmigrate' || 'vzmigrate' => '迁移资源',
     _ => '节点任务',
   };
   String get key => '$physical/$upid';
@@ -313,12 +315,109 @@ extension Protection on AppController {
     );
   }
 
+  String wakeKey(NodeViewModel node) =>
+      '${_scope(node.connectionId)}/${node.name}';
+
+  List<NodeViewModel> migrationNodes(ResourceViewModel r) {
+    final cluster = _identities[r.connectionId];
+    if (cluster == null ||
+        !cluster.members.contains(r.nodeName) ||
+        !(_permissions[r.connectionId]?.allows(
+              'VM.Migrate',
+              '/vms/${r.guestId}',
+            ) ??
+            false)) {
+      return [];
+    }
+    return nodeViewModels
+        .where(
+          (n) =>
+              n.connectionId == r.connectionId &&
+              cluster.members.contains(n.name),
+        )
+        .toList();
+  }
+
+  bool canMoveTo(ResourceViewModel r, NodeViewModel n) =>
+      n.name != r.nodeName &&
+      n.status == NodeStatus.online &&
+      !_nodeIsBusy(n.connectionId, n.name) &&
+      (r.status == ResourceStatus.running ||
+          r.status == ResourceStatus.stopped) &&
+      !r.isBusy;
+
+  // Cluster inventory can still report running while QMP is paused.
+  Future<ResourceStatus> currentPowerState(ResourceViewModel r) async {
+    if (r.kind != ResourceKind.qemu ||
+        !r.isRunning && r.status != ResourceStatus.paused) {
+      return r.status;
+    }
+    try {
+      final data = await _fetch(r, [..._guest(r), 'status', 'current']);
+      if (data is Map) {
+        if (data['status'] == 'stopped') return ResourceStatus.stopped;
+        if (data['qmpstatus'] == 'paused' || data['status'] == 'paused') {
+          return ResourceStatus.paused;
+        }
+        if (data['qmpstatus'] == 'running') return ResourceStatus.running;
+      }
+    } on Object {
+      // An audit-only read may be denied. Keep the verified inventory state.
+    }
+    return r.status;
+  }
+
+  bool allowsExtra(ResourceViewModel r, String op, {ResourceStatus? state}) {
+    if (!r.capabilities.canPower || r.isBusy) return false;
+    final vm = r.kind == ResourceKind.qemu;
+    final current = state ?? r.status;
+    return switch (op) {
+      'stop' =>
+        current == ResourceStatus.running || current == ResourceStatus.paused,
+      'suspend' => vm && current == ResourceStatus.running,
+      'resume' => vm && current == ResourceStatus.paused,
+      _ => false,
+    };
+  }
+
+  Future<void> extraPower(ResourceViewModel r, String op) async {
+    final state = await currentPowerState(r);
+    if (!allowsExtra(r, op, state: state)) {
+      throw const PvePermissionException('操作不可用');
+    }
+    await _submit(
+      r,
+      "${r.kind == ResourceKind.qemu ? 'qm' : 'vz'}$op",
+      [..._guest(r), 'status', op],
+      {},
+      validate: (live) => allowsExtra(live, op, state: state),
+    );
+  }
+
+  Future<void> migrateGuest(ResourceViewModel r, String target) async {
+    final identity = _identities[r.connectionId]?.key;
+    bool allowed(ResourceViewModel live) =>
+        identity != null &&
+        _identities[live.connectionId]?.key == identity &&
+        migrationNodes(live).any((n) => n.name == target && canMoveTo(live, n));
+    if (!allowed(r)) throw const PvePermissionException('无法迁移到该节点');
+    final vm = r.kind == ResourceKind.qemu;
+    await _submit(
+      r,
+      vm ? 'qmigrate' : 'vzmigrate',
+      [..._guest(r), 'migrate'],
+      {'target': target, if (r.isRunning) (vm ? 'online' : 'restart'): '1'},
+      validate: allowed,
+    );
+  }
+
   Future<void> _submit(
     ResourceViewModel r,
     String action,
     List<String> path,
     Map<String, String> form, {
     bool delete = false,
+    bool Function(ResourceViewModel)? validate,
   }) async {
     final id = r.connectionId;
     final key = '${r.groupId}/${r.guestId}';
@@ -342,6 +441,17 @@ extension Protection on AppController {
           _resourceActions.containsKey(r.id) ||
           (form.containsKey('vmstate') && !resource.isRunning)) {
         throw const PveApiException('资源状态已变化，请刷新');
+      }
+      if (validate != null) {
+        final live = resourceViewModels
+            .where((item) => item.id == r.id)
+            .firstOrNull;
+        if (live == null ||
+            live.status != r.status ||
+            live.kind != r.kind ||
+            !validate(live)) {
+          throw const PveApiException('资源状态已变化，请刷新');
+        }
       }
       final result = await c.nodeRequest(
         session,
@@ -460,6 +570,17 @@ extension Protection on AppController {
     );
     if (result.isComplete && _recent[j.key]?.running == true) {
       _recent[j.key] = j.stopped(safeTaskText(result.exitStatus ?? '结果未知'));
+      if (const {
+        'qmigrate',
+        'qmmigrate',
+        'vzmigrate',
+        'qmsuspend',
+        'qmresume',
+        'qmstop',
+        'vzstop',
+      }.contains(j.action)) {
+        await refreshAll();
+      }
     }
   }
 

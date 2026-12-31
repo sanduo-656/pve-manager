@@ -8,6 +8,9 @@ Future<void> showRecent(BuildContext context, AppController controller) =>
       ),
     );
 
+Widget embeddedJobs(AppController controller) =>
+    _Workbench(controller: controller, page: 3, embedded: true);
+
 class _Workbench extends StatefulWidget {
   const _Workbench({
     super.key,
@@ -15,11 +18,13 @@ class _Workbench extends StatefulWidget {
     this.resource,
     this.pane,
     this.page = 0,
+    this.embedded = false,
   });
   final AppController? controller;
   final ResourceViewModel? resource;
   final ResourceDetailPane? pane;
   final int page;
+  final bool embedded;
   @override
   State<_Workbench> createState() => _WorkbenchState();
 }
@@ -216,7 +221,7 @@ class _WorkbenchState extends State<_Workbench> {
     if (mounted) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(text)));
+        ..showSnackBar(SnackBar(content: Text(tr(text))));
     }
   }
 
@@ -231,12 +236,12 @@ class _WorkbenchState extends State<_Workbench> {
         context: context,
         builder: (ctx) => AlertDialog(
           scrollable: true,
-          title: Text(title),
-          content: Text('$target · ${r.name}\n$warning'),
+          title: Text(tr(title)),
+          content: Text('$target · ${r.name}\n${tr(warning ?? "")}'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消'),
+              child: Text(tr('取消')),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
@@ -248,7 +253,7 @@ class _WorkbenchState extends State<_Workbench> {
                     : null,
               ),
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('确认执行'),
+              child: Text(tr('确认执行')),
             ),
           ],
         ),
@@ -288,9 +293,11 @@ class _WorkbenchState extends State<_Workbench> {
   }
 
   Widget heading(String t) =>
-      Text(t, style: inventoryText(15, weight: FontWeight.w700));
-  Widget note(String t) =>
-      Text(t, style: inventoryText(12, color: PveTheme.secondaryText));
+      Text(tr(t), style: inventoryText(15, weight: FontWeight.w700));
+  Widget note(String t, {bool literal = false}) => Text(
+    literal ? t : tr(t),
+    style: inventoryText(12, color: PveTheme.secondaryText),
+  );
   Widget stack(List<Widget> items, {double gap = 10}) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -325,6 +332,240 @@ class _WorkbenchState extends State<_Workbench> {
       ],
     ),
   );
+  Widget moreAction() => SquareAction(
+    '更多',
+    Icons.more_vert,
+    busy || widget.controller == null ? null : showMore,
+    tablet: wide,
+  );
+  Future<T?> panel<T>(Widget body) {
+    final content = SingleChildScrollView(
+      padding: const EdgeInsets.all(18),
+      child: body,
+    );
+    return wide
+        ? showDialog<T>(
+            context: context,
+            builder: (_) => Dialog(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: content,
+              ),
+            ),
+          )
+        : showModalBottomSheet<T>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            showDragHandle: true,
+            builder: (_) => SafeArea(child: content),
+          );
+  }
+
+  Future<void> showMore() async {
+    if (busy) return;
+    setState(() => busy = true);
+    final current = await c.currentPowerState(r);
+    if (!mounted) return;
+    setState(() => busy = false);
+    final nodes = current == r.status ? c.migrationNodes(r) : <NodeViewModel>[];
+    final canMove = nodes.any((n) => c.canMoveTo(r, n));
+    Widget item(
+      String op,
+      String title,
+      IconData icon,
+      bool enabled, {
+      bool danger = false,
+    }) => ListTile(
+      contentPadding: EdgeInsets.zero,
+      enabled: enabled,
+      leading: Icon(
+        icon,
+        size: 19,
+        color: danger && enabled ? PveTheme.offlineText : null,
+      ),
+      title: Text(
+        tr(title),
+        style: inventoryText(
+          14,
+          color: !enabled
+              ? PveTheme.hintText
+              : danger
+              ? PveTheme.offlineText
+              : PveTheme.bodyText,
+        ),
+      ),
+      onTap: enabled ? () => Navigator.pop(context, op) : null,
+    );
+    final choice = await panel<String>(
+      stack([
+        if (canMove) item('migrate', '迁移到其他物理机…', Icons.east, true),
+        if (r.kind == ResourceKind.qemu) ...[
+          item(
+            'suspend',
+            '暂停虚拟机',
+            Icons.pause,
+            c.allowsExtra(r, 'suspend', state: current),
+          ),
+          item(
+            'resume',
+            current == ResourceStatus.paused ? '恢复运行' : '恢复运行（当前未暂停）',
+            Icons.play_arrow_outlined,
+            c.allowsExtra(r, 'resume', state: current),
+          ),
+        ],
+        const Divider(height: 1),
+        item(
+          'stop',
+          '强制停止（硬断电）',
+          Icons.power_settings_new,
+          c.allowsExtra(r, 'stop', state: current),
+          danger: true,
+        ),
+      ], gap: 1),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'migrate') {
+      await movePanel(nodes);
+      return;
+    }
+    await submit(
+      () => c.extraPower(r, choice),
+      title: switch (choice) {
+        'suspend' => '确认暂停虚拟机？',
+        'resume' => '确认恢复运行？',
+        _ => '确认强制停止（硬断电）？',
+      },
+      warning: switch (choice) {
+        'suspend' => '虚拟机将暂停运行，服务将中断。',
+        'resume' => '虚拟机将继续运行。',
+        _ => '硬断电可能导致文件系统损坏或数据丢失，此操作不可撤销！',
+      },
+    );
+  }
+
+  Future<void> movePanel(List<NodeViewModel> nodes) async {
+    final ordered = [
+      ...nodes.where((n) => c.canMoveTo(r, n)),
+      ...nodes.where((n) => !c.canMoveTo(r, n)),
+    ];
+    var selected = ordered.first.name;
+    final destination = await panel<String>(
+      StatefulBuilder(
+        builder: (ctx, update) => stack([
+          heading(r.kind == ResourceKind.qemu ? '迁移虚拟机' : '迁移容器'),
+          InventorySurface(
+            child: stack([
+              Text(
+                '${r.name} · ${r.guestId}',
+                style: inventoryText(15, weight: FontWeight.w700),
+              ),
+              note('${tr('当前位于')} $target', literal: true),
+            ]),
+          ),
+          note('选择目标物理机'),
+          for (final n in ordered)
+            Builder(
+              builder: (_) {
+                final enabled = c.canMoveTo(r, n), chosen = n.name == selected;
+                final detail = n.name == r.nodeName
+                    ? '当前所在节点'
+                    : n.isOnline
+                    ? '在线 · 内存 ${formatPercent(memoryFraction(n.memoryUsedBytes, n.memoryTotalBytes))}'
+                    : '离线';
+                return Material(
+                  color: chosen ? PveTheme.primarySoft : PveTheme.fieldFill,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: chosen
+                          ? PveTheme.primaryBlue
+                          : PveTheme.cardBorder,
+                    ),
+                  ),
+                  child: ListTile(
+                    enabled: enabled,
+                    leading: large
+                        ? null
+                        : Icon(
+                            Icons.circle,
+                            size: 8,
+                            color: enabled
+                                ? PveTheme.onlineDot
+                                : PveTheme.hintText,
+                          ),
+                    minLeadingWidth: 8,
+                    onTap: enabled
+                        ? () => update(() => selected = n.name)
+                        : null,
+                    title: Text(
+                      n.title,
+                      style: inventoryText(
+                        14,
+                        weight: FontWeight.w700,
+                        color: chosen
+                            ? PveTheme.primaryBlue
+                            : enabled
+                            ? PveTheme.textColor
+                            : PveTheme.hintText,
+                      ),
+                    ),
+                    subtitle: note('${n.name} · $detail'),
+                    trailing: chosen
+                        ? Icon(Icons.check, color: PveTheme.primaryBlue)
+                        : null,
+                  ),
+                );
+              },
+            ),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: PveTheme.primarySoft,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              tr(
+                !r.isRunning
+                    ? '将离线迁移已关机资源。'
+                    : r.kind == ResourceKind.qemu
+                    ? '将尝试在线迁移，网络可能短暂中断。'
+                    : '容器将重启迁移，服务会短暂中断。',
+              ),
+              style: inventoryText(12, color: PveTheme.infoText),
+            ),
+          ),
+          Builder(
+            builder: (_) {
+              final go = DeskButton.submit(
+                '确认迁移到 $selected',
+                Icons.east,
+                () => Navigator.pop(ctx, selected),
+              );
+              final cancel = DeskButton(
+                '取消',
+                () => Navigator.pop(ctx),
+                height: 42,
+              );
+              return large
+                  ? stack([go, cancel])
+                  : Row(
+                      children: [
+                        SizedBox(width: 86, child: cancel),
+                        const SizedBox(width: 10),
+                        Expanded(child: go),
+                      ],
+                    );
+            },
+          ),
+        ]),
+      ),
+    );
+    if (mounted && destination != null) {
+      await submit(() => c.migrateGuest(r, destination));
+    }
+  }
+
   Widget titleBar() {
     final pane = widget.pane!;
     final can = r.capabilities.canPower && !r.isBusy;
@@ -355,7 +596,7 @@ class _WorkbenchState extends State<_Workbench> {
                 ResourceStatusBadge(r.status),
               ],
             ),
-            note(target),
+            note(target, literal: true),
           ], gap: 3),
         ),
       ],
@@ -364,11 +605,7 @@ class _WorkbenchState extends State<_Workbench> {
       return stack([
         PageHeading(
           '资源详情',
-          SquareAction(
-            '最近任务',
-            Icons.format_list_bulleted_rounded,
-            widget.controller == null ? null : () => showRecent(context, c),
-          ),
+          moreAction(),
           back: pane.onBack,
           backLabel: '返回资源列表',
         ),
@@ -414,6 +651,7 @@ class _WorkbenchState extends State<_Workbench> {
         ),
         power(true),
         power(false),
+        moreAction(),
       ],
     );
     return LayoutBuilder(
@@ -453,7 +691,7 @@ class _WorkbenchState extends State<_Workbench> {
               Expanded(
                 child: Material(
                   key: ValueKey('protection-$i'),
-                  color: Colors.white,
+                  color: PveTheme.card,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                     side: BorderSide(
@@ -488,19 +726,25 @@ class _WorkbenchState extends State<_Workbench> {
                             ][i],
                           ),
                           const SizedBox(height: 4),
-                          Text(
-                            ['', '快照', '备份', '任务'][i],
-                            style: inventoryText(13, weight: FontWeight.w600),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              tr(['', '快照', '备份', '任务'][i]),
+                              style: inventoryText(13, weight: FontWeight.w600),
+                            ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            subtitles[i],
-                            textAlign: TextAlign.center,
-                            style: inventoryText(
-                              11,
-                              color: i == 2
-                                  ? PveTheme.tealAccent
-                                  : PveTheme.secondaryText,
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              tr(subtitles[i]),
+                              textAlign: TextAlign.center,
+                              style: inventoryText(
+                                11,
+                                color: i == 2
+                                    ? PveTheme.tealAccent
+                                    : PveTheme.secondaryText,
+                              ),
                             ),
                           ),
                         ],
@@ -538,11 +782,11 @@ class _WorkbenchState extends State<_Workbench> {
                         button: true,
                         child: Material(
                           key: ValueKey('protection-$i'),
-                          color: i == tab ? Colors.white : Colors.transparent,
+                          color: i == tab ? PveTheme.card : Colors.transparent,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(9),
                             side: i == tab
-                                ? const BorderSide(color: PveTheme.cardBorder)
+                                ? BorderSide(color: PveTheme.cardBorder)
                                 : BorderSide.none,
                           ),
                           child: InkWell(
@@ -555,7 +799,7 @@ class _WorkbenchState extends State<_Workbench> {
                               ),
                               alignment: Alignment.center,
                               child: Text(
-                                labels[i],
+                                tr(labels[i]),
                                 style: inventoryText(
                                   12.5,
                                   weight: i == tab
@@ -578,7 +822,7 @@ class _WorkbenchState extends State<_Workbench> {
           ),
           if (box.maxWidth >= 680 && !large)
             Text(
-              '右栏页内切换，不跳离当前双栏',
+              tr('右栏页内切换，不跳离当前双栏'),
               style: inventoryText(11, color: PveTheme.secondaryText),
             ),
         ],
@@ -606,7 +850,7 @@ class _WorkbenchState extends State<_Workbench> {
       if (label) note('IP 地址'),
       Expanded(
         child: Text(
-          ip,
+          tr(ip),
           textAlign: TextAlign.right,
           style: inventoryText(12.5, weight: FontWeight.w500),
         ),
@@ -636,12 +880,12 @@ class _WorkbenchState extends State<_Workbench> {
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: const Text('IP 地址'),
+        title: Text(tr('IP 地址')),
         content: stack([for (final ip in ips) address(ip)]),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('关闭'),
+            child: Text(tr('关闭')),
           ),
         ],
       ),
@@ -691,11 +935,7 @@ class _WorkbenchState extends State<_Workbench> {
         heading(wide ? '配置与网络' : '基本信息'),
         for (final (i, row) in rows.indexed) ...[
           if (i > 0)
-            const Divider(
-              height: 1,
-              thickness: 1,
-              color: PveTheme.dividerColor,
-            ),
+            Divider(height: 1, thickness: 1, color: PveTheme.dividerColor),
           row,
         ],
       ], gap: wide ? 5 : 4),
@@ -729,7 +969,7 @@ class _WorkbenchState extends State<_Workbench> {
               Expanded(
                 child: stack([
                   Text(
-                    label,
+                    tr(label),
                     style: inventoryText(12, weight: FontWeight.w600),
                   ),
                   note(detail),
@@ -754,7 +994,10 @@ class _WorkbenchState extends State<_Workbench> {
           Icons.photo_camera_outlined,
           snap == null ? '最新快照' : '最新快照 · ${snap['name']}',
           snapError ?? (snap == null ? '暂无快照' : shortTime(snap['snaptime'])),
-          Text('管理 →', style: inventoryText(11, color: PveTheme.primaryBlue)),
+          Text(
+            tr('管理 →'),
+            style: inventoryText(11, color: PveTheme.primaryBlue),
+          ),
         ),
         link(
           2,
@@ -764,7 +1007,10 @@ class _WorkbenchState extends State<_Workbench> {
               (backup == null
                   ? '暂无备份'
                   : '${formatBytes(epoch(backup['size']))} · 共 $count · ${backup['storage']}'),
-          Text('立即备份', style: inventoryText(11, color: PveTheme.tealAccent)),
+          Text(
+            tr('立即备份'),
+            style: inventoryText(11, color: PveTheme.tealAccent),
+          ),
         ),
         if (job != null)
           link(
@@ -826,7 +1072,7 @@ class _WorkbenchState extends State<_Workbench> {
   Widget formCard(List<Widget> items, String tip) => Container(
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: PveTheme.card,
       borderRadius: BorderRadius.circular(16),
       border: Border.all(
         color: wide || tab == 2 ? PveTheme.formBorder : PveTheme.cardBorder,
@@ -868,7 +1114,7 @@ class _WorkbenchState extends State<_Workbench> {
         focusedBorder: InputBorder.none,
         disabledBorder: InputBorder.none,
         contentPadding: EdgeInsets.zero,
-        hintText: hint,
+        hintText: tr(hint),
         hintStyle: inventoryText(12, color: PveTheme.secondaryText),
       ),
     ),
@@ -893,7 +1139,7 @@ class _WorkbenchState extends State<_Workbench> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.white,
+      backgroundColor: PveTheme.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -937,14 +1183,14 @@ class _WorkbenchState extends State<_Workbench> {
       heading('创建新快照'),
       input('快照名称', 'before-upgrade', name),
       if (error != null)
-        Text(error, style: inventoryText(11, color: PveTheme.offlineText)),
+        Text(tr(error), style: inventoryText(11, color: PveTheme.offlineText)),
       input('备注（选填）', '例如：升级前备份状态', description),
       if (r.isRunning && r.kind == ResourceKind.qemu)
         Row(
           children: [
             Expanded(
               child: Text(
-                '同时保存内存状态',
+                tr('同时保存内存状态'),
                 style: inventoryText(12.5, color: PveTheme.bodyText),
               ),
             ),
@@ -1040,10 +1286,11 @@ class _WorkbenchState extends State<_Workbench> {
         ),
         note(
           [
-            shortTime(row['snaptime']),
+            tr(shortTime(row['snaptime'])),
             if (safeTaskText(row['description']).isNotEmpty)
               safeTaskText(row['description']),
           ].join(' · '),
+          literal: true,
         ),
         snapshotActions(row),
       ], gap: 7),
@@ -1074,14 +1321,14 @@ class _WorkbenchState extends State<_Workbench> {
           isExpanded: true,
           isDense: true,
           style: inventoryText(13),
-          icon: const Icon(
+          icon: Icon(
             Icons.expand_more,
             size: 18,
             color: PveTheme.secondaryText,
           ),
           items: [
             for (final v in values)
-              DropdownMenuItem(value: v, child: Text(display(v))),
+              DropdownMenuItem(value: v, child: Text(tr(display(v)))),
           ],
           onChanged: busy
               ? null
@@ -1167,14 +1414,14 @@ class _WorkbenchState extends State<_Workbench> {
 
   String totalSize(List<PveRow> rows) =>
       formatBytes(rows.fold<int>(0, (sum, e) => sum + epoch(e['size'])));
-  static const amber = Color(0xff92400e);
+  static Color get amber => PveTheme.warnText;
   Widget previewBox() => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
     decoration: BoxDecoration(
-      color: const Color(0xfffef3c7),
+      color: PveTheme.caution,
       borderRadius: BorderRadius.circular(9),
     ),
-    child: Text(previewText, style: inventoryText(11, color: amber)),
+    child: Text(tr(previewText), style: inventoryText(11, color: amber)),
   );
   Widget retentionControls() {
     Widget step(int d) => DeskButton(
@@ -1197,7 +1444,7 @@ class _WorkbenchState extends State<_Workbench> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Text(
-            '$last 份',
+            tr('$last 份'),
             style: inventoryText(13, weight: FontWeight.w700),
           ),
         ),
@@ -1205,12 +1452,12 @@ class _WorkbenchState extends State<_Workbench> {
       ],
     );
     return stack([
-      const Divider(height: 1, color: PveTheme.dividerColor),
+      Divider(height: 1, color: PveTheme.dividerColor),
       Wrap(
         alignment: WrapAlignment.spaceBetween,
         children: [
           Text(
-            '备份留存（PVE 内置）',
+            tr('备份留存（PVE 内置）'),
             style: inventoryText(13, weight: FontWeight.w700),
           ),
           note('默认不清理'),
@@ -1264,7 +1511,7 @@ class _WorkbenchState extends State<_Workbench> {
             children: [
               Expanded(
                 child: Text(
-                  '更多规则（每日 / 每周 / 每月）',
+                  tr('更多规则（每日 / 每周 / 每月）'),
                   style: inventoryText(11, color: PveTheme.primaryBlue),
                 ),
               ),
@@ -1348,7 +1595,7 @@ class _WorkbenchState extends State<_Workbench> {
                   );
                 },
         ),
-      ], '仅影响本次手动备份，不会改动后台定时备份计划或存储全局策略。'),
+      ], '仅本次生效，不改定时计划或全局策略。'),
 
       if (jobError != null) note(jobError!),
     ]),
@@ -1359,18 +1606,20 @@ class _WorkbenchState extends State<_Workbench> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           colors: [PveTheme.heroStart, PveTheme.heroEnd],
         ),
       ),
       child: LayoutBuilder(
         builder: (_, box) {
           final details = stack([
-            Text('上次备份', style: inventoryText(12, color: Colors.white70)),
+            Text(tr('上次备份'), style: inventoryText(12, color: Colors.white70)),
             Text(
-              latest == null
-                  ? (backupError ?? '暂无备份')
-                  : shortTime(latest['ctime']),
+              tr(
+                latest == null
+                    ? (backupError ?? '暂无备份')
+                    : shortTime(latest['ctime']),
+              ),
               style: inventoryText(
                 21,
                 color: Colors.white,
@@ -1379,7 +1628,9 @@ class _WorkbenchState extends State<_Workbench> {
             ),
             if (latest != null)
               Text(
-                "${formatBytes(epoch(latest['size']))} · ${latest['storage']} · ${latest['format'] ?? '—'}",
+                tr(
+                  "${formatBytes(epoch(latest['size']))} · ${latest['storage']} · ${latest['format'] ?? '—'}",
+                ),
                 style: inventoryText(11, color: Colors.white70),
               ),
           ], gap: 3);
@@ -1393,7 +1644,7 @@ class _WorkbenchState extends State<_Workbench> {
             child: Column(
               children: [
                 Text(
-                  count,
+                  tr(count),
                   style: inventoryText(
                     20,
                     color: Colors.white,
@@ -1402,9 +1653,11 @@ class _WorkbenchState extends State<_Workbench> {
                 ),
                 if (copies.isNotEmpty)
                   Text(
-                    copies.any((e) => e['size'] == null)
-                        ? '总量未知'
-                        : '共 ${totalSize(copies)}',
+                    tr(
+                      copies.any((e) => e['size'] == null)
+                          ? '总量未知'
+                          : '共 ${totalSize(copies)}',
+                    ),
                     style: inventoryText(11, color: const Color(0xff93c5fd)),
                   ),
               ],
@@ -1428,7 +1681,7 @@ class _WorkbenchState extends State<_Workbench> {
     child: stack([
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: PveTheme.fieldFill,
           borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
         ),
@@ -1436,20 +1689,26 @@ class _WorkbenchState extends State<_Workbench> {
           alignment: WrapAlignment.spaceBetween,
           children: [
             heading('历史备份（${copies.length}）'),
-            note(rotating ? '仅预览未删除' : '只读查看'),
+            note(
+              rotating
+                  ? wide && marks != null
+                        ? '按右侧规则：将清理 ${marks!.values.where((v) => v).length} 份'
+                        : '仅预览未删除'
+                  : '只读查看',
+            ),
           ],
         ),
       ),
-      if (rotating) previewBox(),
+
       if (backupError != null || copies.isEmpty)
         Padding(
           padding: const EdgeInsets.all(14),
           child: note(backupError ?? '暂无备份'),
         ),
       for (final row in copies) ...[
-        const Divider(height: 1, color: PveTheme.dividerColor),
+        Divider(height: 1, color: PveTheme.dividerColor),
         Container(
-          color: mark(row) == true ? const Color(0xfffffbeb) : null,
+          color: mark(row) == true ? PveTheme.warnSoft : null,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: LayoutBuilder(
             builder: (_, box) {
@@ -1459,7 +1718,7 @@ class _WorkbenchState extends State<_Workbench> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      shortTime(row['ctime']),
+                      tr(shortTime(row['ctime'])),
                       style: inventoryText(
                         13,
                         color: mark(row) == true ? amber : PveTheme.textColor,
@@ -1473,11 +1732,11 @@ class _WorkbenchState extends State<_Workbench> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xfffef3c7),
+                          color: PveTheme.caution,
                           borderRadius: BorderRadius.circular(99),
                         ),
                         child: Text(
-                          '将被清理',
+                          tr('将被清理'),
                           style: inventoryText(10.5, color: amber),
                         ),
                       ),
@@ -1490,10 +1749,11 @@ class _WorkbenchState extends State<_Workbench> {
                     row['format'] ?? '—',
                   ].join(' · '),
                 ),
-                if (row['notes'] != null) note(safeTaskText(row['notes'])),
+                if (row['notes'] != null)
+                  note(safeTaskText(row['notes']), literal: true),
               ], gap: 3);
               final size = Text(
-                formatBytes(epoch(row['size'])),
+                tr(formatBytes(epoch(row['size']))),
                 style: inventoryText(13, weight: FontWeight.w600),
               );
               return large || box.maxWidth < 205
@@ -1522,12 +1782,12 @@ class _WorkbenchState extends State<_Workbench> {
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: const Text('任务日志末尾'),
+        title: Text(tr('任务日志末尾')),
         content: SelectableText(text.isEmpty ? '暂无日志' : text),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('关闭'),
+            child: Text(tr('关闭')),
           ),
         ],
       ),
@@ -1546,7 +1806,11 @@ class _WorkbenchState extends State<_Workbench> {
   Widget jobCard(RecentJob j, {bool summary = false}) {
     final target = c.jobTarget(j);
     final label = j.guest.isEmpty ? j.host : target.split(' / ').last;
-    final resource = widget.resource;
+    final resource =
+        widget.resource ??
+        c.resourceViewModels
+            .where((v) => v.groupId == j.physical && v.guestId == j.guest)
+            .firstOrNull;
     final title = j.action == 'vzdump' && resource?.guestId == j.guest
         ? resource!.name
         : label;
@@ -1561,10 +1825,10 @@ class _WorkbenchState extends State<_Workbench> {
             padding: const EdgeInsets.all(12),
             child: stack([
               Text(
-                '正在备份 $label · 进行中',
+                tr('正在备份 $label · 进行中'),
                 style: inventoryText(12, color: PveTheme.infoText),
               ),
-              const LinearProgressIndicator(
+              LinearProgressIndicator(
                 color: PveTheme.primaryBlue,
                 minHeight: 4,
               ),
@@ -1573,33 +1837,33 @@ class _WorkbenchState extends State<_Workbench> {
         ),
       );
     }
+    final details = stack([
+      Text(
+        '${tr(j.label)} · $title',
+        style: inventoryText(14, weight: FontWeight.w600),
+      ),
+      Wrap(
+        spacing: 8,
+        children: [note(target, literal: true), note(shortTime(j.started))],
+      ),
+    ], gap: 2);
     return InkWell(
       borderRadius: BorderRadius.circular(16),
       onTap: j.failed ? () => logs(j) : null,
       child: card([
-        Row(
-          children: [
-            Expanded(
-              child: stack([
-                Text(
-                  '${j.label} · $title',
-                  style: inventoryText(14, weight: FontWeight.w600),
-                ),
-                Wrap(
-                  spacing: 8,
-                  children: [note(target), note(shortTime(j.started))],
-                ),
-              ], gap: 2),
-            ),
-            const SizedBox(width: 6),
-            status(j),
-          ],
-        ),
-        if (j.running)
-          const LinearProgressIndicator(
-            color: PveTheme.primaryBlue,
-            minHeight: 4,
+        if (large) ...[
+          Align(alignment: Alignment.centerLeft, child: status(j)),
+          details,
+        ] else
+          Row(
+            children: [
+              Expanded(child: details),
+              const SizedBox(width: 6),
+              status(j),
+            ],
           ),
+        if (j.running)
+          LinearProgressIndicator(color: PveTheme.primaryBlue, minHeight: 4),
         if (j.failed)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1608,7 +1872,7 @@ class _WorkbenchState extends State<_Workbench> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
-              '原因：${j.exit}（点击查看任务日志）',
+              '${tr('原因：')}${j.exit}${tr('（点击查看任务日志）')}',
               style: inventoryText(11, color: PveTheme.offlineText),
             ),
           ),
@@ -1683,6 +1947,7 @@ class _WorkbenchState extends State<_Workbench> {
       3 => taskList(),
       _ => overview(),
     };
+    if (widget.embedded) return body;
     if (widget.page != 0) {
       return Scaffold(
         body: SafeArea(

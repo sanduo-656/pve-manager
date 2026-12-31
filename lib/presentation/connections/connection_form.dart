@@ -1,3 +1,4 @@
+import 'package:pve_manager/app/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -141,30 +142,30 @@ class _ConnectionFormState extends State<ConnectionForm> {
 
   String? _validatePort(String? value) {
     final port = int.tryParse(value ?? '');
-    return port == null || port < 1 || port > 65535 ? '请输入 1–65535' : null;
+    return port == null || port < 1 || port > 65535 ? tr('请输入 1–65535') : null;
   }
 
   String? _validateRealm(String? value) =>
       _usernameController.text.contains('@')
       ? null
-      : _required('请输入认证域')(value);
+      : _required(tr('请输入认证域'))(value);
 
   InputDecoration _inputDecoration({
     String? hint,
     Widget? suffix,
   }) => InputDecoration(
-    hintText: hint,
+    hintText: hint == null ? null : tr(hint),
     hintStyle: _textStyle(14.5, PveTheme.hintText, height: 21 / 14.5),
     isDense: true,
     filled: true,
-    fillColor: const Color(0xFFF8FAFC),
+    fillColor: PveTheme.fieldFill,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     constraints: const BoxConstraints(minHeight: 48),
     border: _inputBorder,
     enabledBorder: _inputBorder,
     disabledBorder: _inputBorder,
     focusedBorder: _inputBorder.copyWith(
-      borderSide: const BorderSide(color: PveTheme.primaryBlue, width: 1.4),
+      borderSide: BorderSide(color: PveTheme.primaryBlue, width: 1.4),
     ),
     errorBorder: _inputBorder.copyWith(
       borderSide: BorderSide(color: Theme.of(context).colorScheme.error),
@@ -179,7 +180,7 @@ class _ConnectionFormState extends State<ConnectionForm> {
     suffixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
   );
 
-  static const _inputBorder = OutlineInputBorder(
+  static OutlineInputBorder get _inputBorder => OutlineInputBorder(
     borderRadius: BorderRadius.all(Radius.circular(11)),
     borderSide: BorderSide(color: PveTheme.cardBorder),
   );
@@ -239,13 +240,13 @@ class _ConnectionFormState extends State<ConnectionForm> {
                                       ),
                                     ],
                                     decoration: _inputDecoration(
-                                      hint: '例如：家里 NAS / 公司测试机',
+                                      hint: '例如：主控主机 A (机房)',
                                     ).copyWith(counterText: ''),
                                   ),
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  '留空默认使用服务器地址，连接后可随时离线改名',
+                                  tr('留空默认使用服务器地址，连接后可随时离线改名'),
                                   style: _textStyle(
                                     11,
                                     PveTheme.secondaryText,
@@ -272,10 +273,10 @@ class _ConnectionFormState extends State<ConnectionForm> {
                                     ),
                                     validator: (value) {
                                       final host = value?.trim() ?? '';
-                                      if (host.isEmpty) return '请输入主机名或 IP';
+                                      if (host.isEmpty) return tr('请输入主机名或 IP');
                                       if (host.contains('://') ||
                                           host.contains('/')) {
-                                        return '仅输入主机名或 IP，不含协议和路径';
+                                        return tr('仅输入主机名或 IP，不含协议和路径');
                                       }
                                       return null;
                                     },
@@ -299,7 +300,7 @@ class _ConnectionFormState extends State<ConnectionForm> {
                                       AutofillHints.username,
                                     ],
                                     decoration: _inputDecoration(hint: 'root'),
-                                    validator: _required('请输入用户名'),
+                                    validator: _required(tr('请输入用户名')),
                                   ),
                                 ),
                                 const SizedBox(height: 16),
@@ -352,7 +353,7 @@ class _ConnectionFormState extends State<ConnectionForm> {
                                       ),
                                     ),
                                     validator: widget.requirePassword
-                                        ? _required('请输入密码')
+                                        ? _required(tr('请输入密码'))
                                         : null,
                                   ),
                                 ),
@@ -435,31 +436,35 @@ class _ConnectionFormState extends State<ConnectionForm> {
                                                   key: const ValueKey(
                                                     'connection-realm-menu',
                                                   ),
-                                                  tooltip: '选择认证域',
+                                                  tooltip: tr('选择认证域'),
                                                   enabled: !_busy,
                                                   padding: EdgeInsets.zero,
-                                                  icon: const PveIcon(
+                                                  icon: PveIcon(
                                                     PveIconName.chevronDown,
                                                     size: 16,
                                                     color: PveTheme.hintText,
                                                   ),
                                                   onSelected: _selectRealm,
-                                                  itemBuilder: (_) => const [
+                                                  itemBuilder: (_) => [
                                                     PopupMenuItem(
                                                       value: 'pam',
                                                       child: Text(
-                                                        'pam · Linux 系统账号',
+                                                        tr('pam · Linux 系统账号'),
                                                       ),
                                                     ),
                                                     PopupMenuItem(
                                                       value: 'pve',
                                                       child: Text(
-                                                        'pve · Proxmox VE 账号',
+                                                        tr(
+                                                          'pve · Proxmox VE 账号',
+                                                        ),
                                                       ),
                                                     ),
                                                     PopupMenuItem(
                                                       value: 'custom',
-                                                      child: Text('自定义认证域…'),
+                                                      child: Text(
+                                                        tr('自定义认证域…'),
+                                                      ),
                                                     ),
                                                   ],
                                                 ),
@@ -480,9 +485,8 @@ class _ConnectionFormState extends State<ConnectionForm> {
                                             style: TextButton.styleFrom(
                                               foregroundColor:
                                                   PveTheme.primaryBlue,
-                                              minimumSize: const Size.fromHeight(
-                                                42,
-                                              ),
+                                              minimumSize:
+                                                  const Size.fromHeight(42),
                                               textStyle: _textStyle(
                                                 13,
                                                 PveTheme.primaryBlue,
@@ -490,9 +494,11 @@ class _ConnectionFormState extends State<ConnectionForm> {
                                               ),
                                             ),
                                             child: Text(
-                                              widget.isTesting
-                                                  ? '正在测试…'
-                                                  : '测试连接',
+                                              tr(
+                                                widget.isTesting
+                                                    ? '正在测试…'
+                                                    : '测试连接',
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -528,7 +534,7 @@ class _ConnectionFormState extends State<ConnectionForm> {
                       onPressed: _busy ? null : () => _run(widget.onSubmit),
                       style: FilledButton.styleFrom(
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        backgroundColor: PveTheme.primaryBlue,
+                        backgroundColor: PveTheme.solid,
                         foregroundColor: Colors.white,
                         minimumSize: const Size.fromHeight(50),
                         padding: const EdgeInsets.symmetric(
@@ -546,13 +552,15 @@ class _ConnectionFormState extends State<ConnectionForm> {
                         ),
                       ),
                       child: Text(
-                        widget.isSubmitting
-                            ? '正在保存…'
-                            : !widget.isEditing
-                            ? '登录并保存'
-                            : widget.requirePassword
-                            ? '保存并重新登录'
-                            : '保存',
+                        tr(
+                          widget.isSubmitting
+                              ? '正在保存…'
+                              : !widget.isEditing
+                              ? '登录并保存'
+                              : widget.requirePassword
+                              ? '保存并重新登录'
+                              : '保存',
+                        ),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -613,24 +621,24 @@ class _CustomRealmDialogState extends State<_CustomRealmDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('自定义认证域'),
+    title: Text(tr('自定义认证域')),
     content: TextField(
       key: const ValueKey('custom-realm-field'),
       controller: _controller,
       autofocus: true,
       autocorrect: false,
       enableSuggestions: false,
-      decoration: const InputDecoration(labelText: '认证域名称'),
+      decoration: InputDecoration(labelText: tr('认证域名称')),
       onSubmitted: (value) => Navigator.pop(context, value.trim()),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
+        child: Text(tr('取消')),
       ),
       FilledButton(
         onPressed: () => Navigator.pop(context, _controller.text.trim()),
-        child: const Text('确定'),
+        child: Text(tr('确定')),
       ),
     ],
   );
@@ -655,36 +663,32 @@ class _ConnectionHeader extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              title,
+              tr(title),
               style: _textStyle(
                 28,
-                const Color(0xFF172239),
+                PveTheme.textColor,
                 height: 40 / 28,
                 weight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              '连接你的 Proxmox VE 服务器',
-              style: _textStyle(13, const Color(0xFF68758C), height: 19 / 13),
+              tr('连接你的 Proxmox VE 服务器'),
+              style: _textStyle(13, PveTheme.secondaryText, height: 19 / 13),
             ),
           ],
         ),
       ),
       if (showCancel)
         IconButton(
-          tooltip: '取消',
+          tooltip: tr('取消'),
           onPressed: onCancel,
           padding: EdgeInsets.zero,
           style: IconButton.styleFrom(
             minimumSize: const Size(40, 44),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
-          icon: const PveIcon(
-            PveIconName.x,
-            size: 21,
-            color: Color(0xFF68758D),
-          ),
+          icon: PveIcon(PveIconName.x, size: 21, color: PveTheme.secondaryText),
         ),
     ],
   );
@@ -737,7 +741,7 @@ class _LabeledField extends StatelessWidget {
       children: [
         Flexible(
           child: Text(
-            label,
+            tr(label),
             style: _textStyle(
               12.5,
               PveTheme.bodyText,
@@ -760,7 +764,7 @@ class _LabeledField extends StatelessWidget {
         ] else if (optionalLabel != null) ...[
           const SizedBox(width: 6),
           Text(
-            optionalLabel!,
+            tr(optionalLabel!),
             style: _textStyle(11, PveTheme.secondaryText, height: 16 / 11),
           ),
         ],
@@ -802,10 +806,10 @@ class _AdvancedToggle extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '高级设置',
+                  tr('高级设置'),
                   style: _textStyle(
                     13,
-                    const Color(0xFF34415A),
+                    PveTheme.bodyText,
                     weight: FontWeight.w500,
                   ),
                 ),
@@ -816,23 +820,23 @@ class _AdvancedToggle extends StatelessWidget {
                   maxWidth: constraints.maxWidth * 0.65,
                 ),
                 child: Text(
-                  summary,
+                  tr(summary),
                   textAlign: TextAlign.end,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 12,
                     height: 1.4,
-                    color: Color(0xFF68758C),
+                    color: PveTheme.secondaryText,
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               RotatedBox(
                 quarterTurns: expanded ? 2 : 0,
-                child: const PveIcon(
+                child: PveIcon(
                   PveIconName.chevronDown,
                   size: 16,
-                  color: Color(0xFF68758C),
+                  color: PveTheme.secondaryText,
                 ),
               ),
             ],
@@ -850,19 +854,19 @@ class _FormHint extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Padding(
+      Padding(
         padding: EdgeInsets.only(top: 1.6),
         child: PveIcon(
           PveIconName.shieldCheck,
           size: 16,
-          color: Color(0xFF6476BA),
+          color: PveTheme.primaryBlue,
         ),
       ),
       const SizedBox(width: 7),
       Expanded(
         child: Text(
-          '使用 HTTPS 连接；首次登录需验证服务器证书。',
-          style: _textStyle(12, const Color(0xFF68758C), height: 1.6),
+          tr('使用 HTTPS 连接；首次登录需验证服务器证书。'),
+          style: _textStyle(12, PveTheme.secondaryText, height: 1.6),
         ),
       ),
     ],
@@ -892,7 +896,7 @@ class _RememberPassword extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '记住密码',
+                    tr('记住密码'),
                     style: _textStyle(
                       13,
                       PveTheme.textColor,
@@ -902,7 +906,7 @@ class _RememberPassword extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '默认关闭；开启后加密保存，会话过期自动恢复',
+                    tr('默认关闭；开启后加密保存，会话过期自动恢复'),
                     style: _textStyle(
                       11,
                       PveTheme.secondaryText,
@@ -919,9 +923,7 @@ class _RememberPassword extends StatelessWidget {
               height: 24,
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
-                color: value
-                    ? const Color(0xFF3448C8)
-                    : const Color(0xFFD9DFEC),
+                color: value ? PveTheme.solid : PveTheme.cardBorder,
                 borderRadius: BorderRadius.circular(12),
               ),
               alignment: value ? Alignment.centerRight : Alignment.centerLeft,

@@ -1,3 +1,4 @@
+import '../presentation/theme/pve_theme.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -196,18 +197,24 @@ class _ConnectionEditorPageState extends State<ConnectionEditorPage> {
     return PopScope(
       canPop: !busy,
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: const SystemUiOverlayStyle(
-          statusBarColor: Colors.white,
-          statusBarIconBrightness: Brightness.dark,
-          statusBarBrightness: Brightness.light,
-          systemNavigationBarColor: Colors.white,
-          systemNavigationBarDividerColor: Colors.white,
-          systemNavigationBarIconBrightness: Brightness.dark,
+        value: SystemUiOverlayStyle(
+          statusBarColor: PveTheme.card,
+          statusBarIconBrightness: PveTheme.dark
+              ? Brightness.light
+              : Brightness.dark,
+          statusBarBrightness: PveTheme.dark
+              ? Brightness.dark
+              : Brightness.light,
+          systemNavigationBarColor: PveTheme.card,
+          systemNavigationBarDividerColor: PveTheme.card,
+          systemNavigationBarIconBrightness: PveTheme.dark
+              ? Brightness.light
+              : Brightness.dark,
           systemStatusBarContrastEnforced: false,
           systemNavigationBarContrastEnforced: false,
         ),
         child: Scaffold(
-          backgroundColor: Colors.white,
+          backgroundColor: PveTheme.card,
           body: ConnectionForm(
             title: profile == null ? '登录 PVE' : '编辑连接',
             isEditing: profile != null,

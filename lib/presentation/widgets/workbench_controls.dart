@@ -1,3 +1,4 @@
+import 'package:pve_manager/app/l10n.dart';
 import 'package:flutter/material.dart';
 import '../theme/pve_theme.dart';
 import 'inventory_widgets.dart';
@@ -23,17 +24,15 @@ class SquareAction extends StatelessWidget {
         ? 38
         : 40,
     child: IconButton(
-      tooltip: label,
+      tooltip: tr(label),
       onPressed: onTap,
       style: IconButton.styleFrom(
         padding: EdgeInsets.zero,
         minimumSize: Size.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        backgroundColor: rail ? PveTheme.subtleSurface : Colors.white,
+        backgroundColor: rail ? PveTheme.subtleSurface : PveTheme.card,
         foregroundColor: PveTheme.bodyText,
-        side: rail
-            ? BorderSide.none
-            : const BorderSide(color: PveTheme.cardBorder),
+        side: rail ? BorderSide.none : BorderSide(color: PveTheme.cardBorder),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(rail ? 12 : 11),
         ),
@@ -55,21 +54,33 @@ class PageHeading extends StatelessWidget {
   final Widget trailing;
   final VoidCallback? back;
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      SquareAction(
-        backLabel,
-        Icons.arrow_back_rounded,
-        back ?? () => Navigator.maybePop(context),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Text(title, style: inventoryText(19, weight: FontWeight.w700)),
-      ),
-      const SizedBox(width: 6),
-      trailing,
-    ],
-  );
+  Widget build(BuildContext context) {
+    final stacked =
+        trailing is DeskButton &&
+        MediaQuery.textScalerOf(context).scale(14) > 18;
+    final row = Row(
+      children: [
+        SquareAction(
+          backLabel,
+          Icons.arrow_back_rounded,
+          back ?? () => Navigator.maybePop(context),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            tr(title),
+            style: inventoryText(19, weight: FontWeight.w700),
+          ),
+        ),
+        if (!stacked) ...[const SizedBox(width: 6), trailing],
+      ],
+    );
+    if (!stacked) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [row, const SizedBox(height: 6), trailing],
+    );
+  }
 }
 
 enum ActionTone { plain, dark, brand, soft, danger, muted }
@@ -102,17 +113,17 @@ class DeskButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (bg, fg, border) = switch (tone) {
-      ActionTone.dark => (PveTheme.textColor, Colors.white, null),
-      ActionTone.brand => (PveTheme.primaryBlue, Colors.white, null),
+      ActionTone.dark => (PveTheme.darkButton, Colors.white, null),
+      ActionTone.brand => (PveTheme.solid, Colors.white, null),
       ActionTone.soft => (PveTheme.primarySoft, PveTheme.primaryBlue, null),
       ActionTone.danger => (
-        Colors.white,
+        PveTheme.card,
         PveTheme.offlineText,
         PveTheme.dangerBorder,
       ),
       ActionTone.muted => (PveTheme.subtleSurface, PveTheme.bodyText, null),
       ActionTone.plain => (
-        Colors.white,
+        PveTheme.card,
         PveTheme.bodyText,
         PveTheme.cardBorder,
       ),
@@ -145,7 +156,7 @@ class DeskButton extends StatelessWidget {
                   ],
                   Flexible(
                     child: Text(
-                      label,
+                      tr(label),
                       textAlign: TextAlign.center,
                       style: inventoryText(
                         size,
@@ -189,7 +200,7 @@ class DeskBadge extends StatelessWidget {
       widthFactor: 1,
       heightFactor: 1,
       child: Text(
-        label,
+        tr(label),
         style: inventoryText(
           10.5,
           weight: FontWeight.w600,
@@ -218,7 +229,7 @@ class DeskField extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
-            label,
+            tr(label),
             style: inventoryText(11.5, color: PveTheme.secondaryText),
           ),
           ?badge,

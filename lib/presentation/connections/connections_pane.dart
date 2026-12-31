@@ -1,3 +1,4 @@
+import 'package:pve_manager/app/l10n.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/pve_theme.dart';
@@ -24,6 +25,7 @@ class ConnectionsPane extends StatefulWidget {
     this.onRelogin,
     this.onRename,
     this.versionText,
+    this.preferences,
   });
 
   final List<ConnectionViewModel> connections;
@@ -38,6 +40,7 @@ class ConnectionsPane extends StatefulWidget {
   final ConnectionAction? onRelogin;
   final ConnectionAction? onRename;
   final String? versionText;
+  final Widget? preferences;
 
   @override
   State<ConnectionsPane> createState() => _ConnectionsPaneState();
@@ -89,9 +92,11 @@ class _ConnectionsPaneState extends State<ConnectionsPane> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    connections.isEmpty
-                        ? '尚未添加主机'
-                        : '${connections.length} 条连接入口',
+                    tr(
+                      connections.isEmpty
+                          ? '尚未添加主机'
+                          : '${connections.length} 条连接入口',
+                    ),
                     style: inventoryText(
                       14,
                       weight: FontWeight.w700,
@@ -100,16 +105,18 @@ class _ConnectionsPaneState extends State<ConnectionsPane> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    summaryParts.isEmpty
-                        ? '添加 Proxmox VE 服务器后即可统一管理'
-                        : summaryParts.join(' · '),
+                    tr(
+                      summaryParts.isEmpty
+                          ? '添加 Proxmox VE 服务器后即可统一管理'
+                          : summaryParts.join(' · '),
+                    ),
                     style: inventoryText(11.5, color: PveTheme.secondaryText),
                   ),
                 ],
               );
               final addButton = FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: PveTheme.primaryBlue,
+                  backgroundColor: PveTheme.solid,
                   foregroundColor: Colors.white,
                   minimumSize: const Size(0, 40),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -124,7 +131,7 @@ class _ConnectionsPaneState extends State<ConnectionsPane> {
                   size: 16,
                   color: Colors.white,
                 ),
-                label: const Text('新增主机'),
+                label: Text(tr('新增主机')),
               );
               if (constraints.maxWidth < 300 ||
                   MediaQuery.textScalerOf(context).scale(1) > 1.3) {
@@ -189,80 +196,92 @@ class _ConnectionsPaneState extends State<ConnectionsPane> {
                   onAction: widget.onStateAction,
                 )
               : connections.isEmpty
-              ? PaneStateView(
-                  state: const PaneStateViewModel(
-                    status: PaneStatus.empty,
-                    title: '还没有 PVE 连接',
-                    message: '添加第一个服务器连接后即可查看和管理资源。',
-                    actionLabel: '新增连接',
-                  ),
-                  onAction: widget.onAdd,
+              ? ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  children: [
+                    PaneStateView(
+                      state: const PaneStateViewModel(
+                        status: PaneStatus.empty,
+                        title: '还没有 PVE 连接',
+                        message: '添加第一个服务器连接后即可查看和管理资源。',
+                        actionLabel: '新增连接',
+                      ),
+                      onAction: widget.onAdd,
+                    ),
+                    ?widget.preferences,
+                  ],
                 )
               : Align(
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 720),
-                    child: ListView(
+                    child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(20, 2, 20, 28),
-                      children: [
-                        for (final item in visible) ...[
-                          _ConnectionCard(
-                            connection: item,
-                            onEdit: widget.onEdit,
-                            onDelete: widget.onDelete,
-                            onTest: widget.onTest,
-                            onRelogin: widget.onRelogin,
-                            onRename: widget.onRename,
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        for (final key
-                            in connections
-                                .map((c) => c.groupKey)
-                                .whereType<String>()
-                                .toSet())
-                          InventorySurface(
-                            child: Text(
-                              '已自动识别为同一组机器（${connections.where((c) => c.groupKey == key).map((c) => c.localNode).whereType<String>().toSet().join('、')}）。主入口断网时会自动改走备用入口，节点页和资源页只显示一份。',
-                              style: inventoryText(
-                                13,
-                                color: PveTheme.primaryBlue,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final item in visible) ...[
+                            _ConnectionCard(
+                              connection: item,
+                              onEdit: widget.onEdit,
+                              onDelete: widget.onDelete,
+                              onTest: widget.onTest,
+                              onRelogin: widget.onRelogin,
+                              onRename: widget.onRename,
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          ?widget.preferences,
+                          for (final key
+                              in connections
+                                  .map((c) => c.groupKey)
+                                  .whereType<String>()
+                                  .toSet())
+                            InventorySurface(
+                              child: Text(
+                                tr(
+                                  '已自动识别为同一组机器（${connections.where((c) => c.groupKey == key).map((c) => c.localNode).whereType<String>().toSet().join('、')}）。主入口断网时会自动改走备用入口，节点页和资源页只显示一份。',
+                                ),
+                                style: inventoryText(
+                                  13,
+                                  color: PveTheme.primaryBlue,
+                                ),
                               ),
                             ),
-                          ),
-                        if (visible.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 28),
+                          if (visible.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 28),
+                              child: Text(
+                                tr('当前筛选下没有主机'),
+                                textAlign: TextAlign.center,
+                                style: inventoryText(
+                                  13,
+                                  color: PveTheme.secondaryText,
+                                ),
+                              ),
+                            ),
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.all(13),
+                            decoration: BoxDecoration(
+                              color: PveTheme.subtleSurface,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                             child: Text(
-                              '当前筛选下没有主机',
-                              textAlign: TextAlign.center,
+                              tr('点击卡片右侧「更多」可随时重命名（离线也能直接改名，不影响已保存的密码与证书指纹）。'),
                               style: inventoryText(
-                                13,
+                                11.5,
                                 color: PveTheme.secondaryText,
                               ),
                             ),
                           ),
-                        const SizedBox(height: 4),
-                        Container(
-                          padding: const EdgeInsets.all(13),
-                          decoration: BoxDecoration(
-                            color: PveTheme.subtleSurface,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Text(
-                            '点击卡片右侧「更多」可随时重命名（离线也能直接改名，不影响已保存的密码与证书指纹）。',
-                            style: inventoryText(
-                              11.5,
-                              color: PveTheme.secondaryText,
-                            ),
-                          ),
-                        ),
-                        if (widget.versionText != null &&
-                            widget.versionText!.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          _AboutCard(versionText: widget.versionText!),
+                          if (widget.versionText != null &&
+                              widget.versionText!.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            _AboutCard(versionText: widget.versionText!),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -284,7 +303,7 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: selected ? PveTheme.textColor : Colors.white,
+    color: selected ? PveTheme.darkButton : PveTheme.card,
     borderRadius: BorderRadius.circular(999),
     child: InkWell(
       onTap: onTap,
@@ -299,7 +318,7 @@ class _FilterChip extends StatelessWidget {
           ),
         ),
         child: Text(
-          label,
+          tr(label),
           style: inventoryText(
             12,
             color: selected ? Colors.white : PveTheme.bodyText,
@@ -337,7 +356,7 @@ class _AboutCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                versionText,
+                tr(versionText),
                 key: const ValueKey('about-version-text'),
                 style: inventoryText(
                   12.5,
@@ -347,7 +366,7 @@ class _AboutCard extends StatelessWidget {
               ),
               const SizedBox(height: 1),
               Text(
-                'HTTPS 证书指纹固定 · 密码仅存于本机安全存储',
+                tr('HTTPS 证书指纹固定 · 密码仅存于本机安全存储'),
                 style: inventoryText(11, color: PveTheme.secondaryText),
               ),
             ],
@@ -472,11 +491,11 @@ class _ConnectionCard extends StatelessWidget {
                     if (connection.entryRole != null &&
                         connection.localNode != null)
                       Text(
-                        '对应物理机：${connection.localNode}',
+                        tr('对应物理机：${connection.localNode}'),
                         style: inventoryText(12),
                       ),
                     Text(
-                      connection.account,
+                      tr(connection.account),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: inventoryText(
@@ -495,8 +514,8 @@ class _ConnectionCard extends StatelessWidget {
                     onTest != null ||
                     onRelogin != null ||
                     onRename != null,
-                tooltip: '连接操作',
-                icon: const Icon(
+                tooltip: tr('连接操作'),
+                icon: Icon(
                   Icons.more_vert,
                   size: 20,
                   color: PveTheme.secondaryText,
@@ -517,43 +536,43 @@ class _ConnectionCard extends StatelessWidget {
                 },
                 itemBuilder: (context) => [
                   if (onTest != null)
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: _ConnectionMenuAction.test,
                       child: ListTile(
                         leading: Icon(Icons.network_check),
-                        title: Text('测试连接'),
+                        title: Text(tr('测试连接')),
                         contentPadding: EdgeInsets.zero,
                       ),
                     ),
                   if (onRelogin != null)
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: _ConnectionMenuAction.relogin,
                       child: ListTile(
                         leading: Icon(Icons.refresh),
-                        title: Text('重新连接'),
+                        title: Text(tr('重新连接')),
                         contentPadding: EdgeInsets.zero,
                       ),
                     ),
                   if (onRename != null)
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: _ConnectionMenuAction.rename,
                       child: ListTile(
                         leading: Icon(Icons.drive_file_rename_outline),
-                        title: Text('重命名'),
+                        title: Text(tr('重命名')),
                         contentPadding: EdgeInsets.zero,
                       ),
                     ),
                   if (onEdit != null)
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: _ConnectionMenuAction.edit,
                       child: ListTile(
                         leading: Icon(Icons.edit_outlined),
-                        title: Text('编辑'),
+                        title: Text(tr('编辑')),
                         contentPadding: EdgeInsets.zero,
                       ),
                     ),
                   if (onDelete != null)
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: _ConnectionMenuAction.delete,
                       child: ListTile(
                         leading: Icon(
@@ -561,7 +580,7 @@ class _ConnectionCard extends StatelessWidget {
                           color: PveTheme.offlineText,
                         ),
                         title: Text(
-                          '删除',
+                          tr('删除'),
                           style: TextStyle(color: PveTheme.offlineText),
                         ),
                         contentPadding: EdgeInsets.zero,
@@ -580,7 +599,7 @@ class _ConnectionCard extends StatelessWidget {
               ConnectionStatusBadge(connection.status),
               if (connection.entryRole != null)
                 Text(
-                  connection.entryRole!,
+                  tr(connection.entryRole!),
                   style: inventoryText(12, color: PveTheme.primaryBlue),
                 ),
               if (connection.certificateStatus == CertificateStatus.untrusted ||
@@ -589,7 +608,7 @@ class _ConnectionCard extends StatelessWidget {
               else if (certLabel != null)
                 _MetaPill(icon: PveIconName.shieldCheck, label: certLabel),
               if (connection.rememberPassword)
-                const _MetaPill(icon: PveIconName.lockKeyhole, label: '已记密码'),
+                _MetaPill(icon: PveIconName.lockKeyhole, label: '已记密码'),
             ],
           ),
           if (showNotice) ...[
@@ -604,11 +623,13 @@ class _ConnectionCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      (connection.detail != null &&
-                              connection.detail!.isNotEmpty &&
-                              connection.detail != '已连接')
-                          ? connection.detail!
-                          : '点击右侧按钮尝试重新连接',
+                      tr(
+                        (connection.detail != null &&
+                                connection.detail!.isNotEmpty &&
+                                connection.detail != '已连接')
+                            ? connection.detail!
+                            : '点击右侧按钮尝试重新连接',
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: inventoryText(11, color: noticeFg),
@@ -620,21 +641,21 @@ class _ConnectionCard extends StatelessWidget {
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 32),
                         padding: const EdgeInsets.symmetric(horizontal: 10),
-                        backgroundColor: Colors.white,
+                        backgroundColor: PveTheme.card,
                         foregroundColor: PveTheme.primaryBlue,
-                        side: const BorderSide(color: PveTheme.cardBorder),
+                        side: BorderSide(color: PveTheme.cardBorder),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(9),
                         ),
                       ),
                       onPressed: () => onRelogin!(connection),
-                      icon: const PveIcon(
+                      icon: PveIcon(
                         PveIconName.refreshCw,
                         size: 13,
                         color: PveTheme.primaryBlue,
                       ),
                       label: Text(
-                        '重连',
+                        tr('重连'),
                         style: inventoryText(
                           11.5,
                           weight: FontWeight.w600,
@@ -671,7 +692,7 @@ class _MetaPill extends StatelessWidget {
         PveIcon(icon, size: 12, color: PveTheme.secondaryText),
         const SizedBox(width: 4),
         Text(
-          label,
+          tr(label),
           style: inventoryText(
             10.5,
             weight: FontWeight.w500,

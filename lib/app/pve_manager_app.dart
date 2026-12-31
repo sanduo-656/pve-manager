@@ -1,3 +1,6 @@
+import 'package:pve_manager/app/l10n.dart';
+import 'preferences.dart';
+import '../presentation/connections/appearance_card.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -73,34 +76,58 @@ class PveManagerApp extends StatefulWidget {
   State<PveManagerApp> createState() => _PveManagerAppState();
 }
 
-class _PveManagerAppState extends State<PveManagerApp> {
+class _PveManagerAppState extends State<PveManagerApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    preferences.addListener(update);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  void update() => setState(() {});
+  @override
+  void didChangePlatformBrightness() => update();
   late final GoRouter _router = createAppRouter();
 
   @override
   void dispose() {
+    preferences.removeListener(update);
+    WidgetsBinding.instance.removeObserver(this);
     _router.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    PveTheme.dark =
+        preferences.mode == ThemeMode.dark ||
+        preferences.mode == ThemeMode.system &&
+            WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+                Brightness.dark;
+    final icons = PveTheme.dark ? Brightness.light : Brightness.dark;
     return MaterialApp.router(
       title: AppInfo.name,
       debugShowCheckedModeBanner: false,
       routerConfig: _router,
       theme: PveTheme.light(),
-      themeMode: ThemeMode.light,
+      themeMode: preferences.mode,
+      themeAnimationDuration: Duration.zero,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: const SystemUiOverlayStyle(
+        value: SystemUiOverlayStyle(
           statusBarColor: PveTheme.background,
-          statusBarIconBrightness: Brightness.dark,
-          statusBarBrightness: Brightness.light,
+          statusBarIconBrightness: icons,
+          statusBarBrightness: PveTheme.dark
+              ? Brightness.dark
+              : Brightness.light,
           systemNavigationBarColor: PveTheme.background,
-          systemNavigationBarIconBrightness: Brightness.dark,
+          systemNavigationBarIconBrightness: icons,
         ),
         child: DeviceLayoutScope(child: child!),
       ),
-      locale: const Locale('zh', 'CN'),
+      locale: preferences.english
+          ? const Locale('en')
+          : const Locale('zh', 'CN'),
       supportedLocales: const <Locale>[Locale('zh', 'CN'), Locale('en')],
       localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
         GlobalMaterialLocalizations.delegate,
@@ -151,6 +178,8 @@ class _HomePageState extends ConsumerState<HomePage>
   Widget build(BuildContext context) {
     final controller = ref.watch(appControllerProvider);
     _scheduleNotice(controller);
+    Localizations.localeOf(context);
+    Theme.of(context);
     _scheduleFirstConnection(controller);
     _scheduleNodePowerTask(controller);
 
@@ -279,7 +308,7 @@ class _HomePageState extends ConsumerState<HomePage>
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(controller.notice!),
+            content: Text(tr(controller.notice!)),
             backgroundColor: controller.noticeIsError
                 ? colors.error
                 : colors.inverseSurface,
@@ -367,7 +396,7 @@ class _LiveNodePowerTaskSheetState extends State<_LiveNodePowerTaskSheet> {
   Widget build(BuildContext context) {
     final task = _task;
     return task == null
-        ? const Center(child: Text('此任务已移除。'))
+        ? Center(child: Text(tr('此任务已移除。')))
         : NodePowerTaskPanel(
             task: task,
             onCollapse: () => Navigator.pop(context),
@@ -388,7 +417,8 @@ class _ResourcesPage extends StatelessWidget {
     final selected = controller.selectedResource;
     if (AdaptiveMasterDetail.isDualPane(context) && resources.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted && controller.section == AppSection.resources &&
+        if (context.mounted &&
+            controller.section == AppSection.resources &&
             AdaptiveMasterDetail.isDualPane(context)) {
           controller.selectFirstVisible();
         }
@@ -460,6 +490,24 @@ class _NodesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = controller.selectedNode;
+    if (selected == null &&
+        AdaptiveMasterDetail.isDualPane(context) &&
+        controller.nodeViewModels.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted &&
+            controller.selectedNode == null &&
+            controller.section == AppSection.nodes) {
+          final node = controller.nodeViewModels
+              .where(
+                (n) =>
+                    controller.nodeFilter.connectionId == null ||
+                    controller.nodeFilter.connectionId == n.connectionId,
+              )
+              .firstOrNull;
+          if (node != null) controller.selectNode(node);
+        }
+      });
+    }
     return AdaptiveMasterDetail(
       showDetailOnCompact: selected != null,
       master: NodeListPane(
@@ -490,6 +538,7 @@ class _NodesPage extends StatelessWidget {
         onRefresh: controller.refreshAll,
       ),
       detail: NodeDetailPane(
+        wakeId: selected == null ? null : controller.wakeKey(selected),
         node: selected,
         guests: controller.resourceViewModels
             .where(
@@ -526,7 +575,9 @@ class _ConnectionsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ConnectionsPane(
+    final wide = AdaptiveMasterDetail.isDualPane(context);
+    final pane = ConnectionsPane(
+      preferences: wide ? null : const AppearanceCard(),
       connections: controller.connectionViewModels,
       state: controller.connectionsPaneState,
       partialErrors: controller.partialErrors,
@@ -541,22 +592,22 @@ class _ConnectionsPage extends StatelessWidget {
         final name = await showDialog<String>(
           context: context,
           builder: (dialogContext) => AlertDialog(
-            title: const Text('重命名主机'),
+            title: Text(tr('重命名主机')),
             content: TextField(
               controller: nameController,
               autofocus: true,
               maxLength: 32,
-              decoration: const InputDecoration(labelText: '主机名称（别名）'),
+              decoration: InputDecoration(labelText: tr('主机名称（别名）')),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('取消'),
+                child: Text(tr('取消')),
               ),
               FilledButton(
                 onPressed: () =>
                     Navigator.pop(dialogContext, nameController.text),
-                child: const Text('保存'),
+                child: Text(tr('保存')),
               ),
             ],
           ),
@@ -567,7 +618,7 @@ class _ConnectionsPage extends StatelessWidget {
           if (error != null && context.mounted) {
             ScaffoldMessenger.of(
               context,
-            ).showSnackBar(SnackBar(content: Text(error)));
+            ).showSnackBar(SnackBar(content: Text(tr(error))));
           }
         }
       },
@@ -581,19 +632,19 @@ class _ConnectionsPage extends StatelessWidget {
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: Text('删除 ${connection.name}？'),
-            content: const Text('保存的密码和证书指纹也会从此设备删除。'),
+            title: Text(tr('删除 ${connection.name}？')),
+            content: Text(tr('保存的密码和证书指纹也会从此设备删除。')),
             actions: <Widget>[
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('取消'),
+                child: Text(tr('取消')),
               ),
               FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: Theme.of(context).colorScheme.error,
                 ),
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('删除'),
+                child: Text(tr('删除')),
               ),
             ],
           ),
@@ -602,6 +653,26 @@ class _ConnectionsPage extends StatelessWidget {
           await controller.deleteConnection(connection.id);
         }
       },
+    );
+    if (!wide) return pane;
+    return AdaptiveMasterDetail(
+      master: pane,
+      detail: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const AppearanceCard(),
+            const SizedBox(height: 14),
+            Text(
+              tr('全局最近任务'),
+              style: PveTheme.text(16, 24, weight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Expanded(child: embeddedJobs(controller)),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -616,8 +687,8 @@ class _MissingConnectionPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('连接不存在')),
-      body: const Center(child: Text('该 PVE 连接已被删除。')),
+      appBar: AppBar(title: Text(tr('连接不存在'))),
+      body: Center(child: Text(tr('该 PVE 连接已被删除。'))),
     );
   }
 }
@@ -628,8 +699,8 @@ class _MissingConsolePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('无法打开控制台')),
-      body: const Center(child: Text('控制台参数已失效，请返回资源页重试。')),
+      appBar: AppBar(title: Text(tr('无法打开控制台'))),
+      body: Center(child: Text(tr('控制台参数已失效，请返回资源页重试。'))),
     );
   }
 }

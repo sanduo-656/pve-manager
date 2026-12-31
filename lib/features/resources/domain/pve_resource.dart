@@ -61,7 +61,9 @@ class PveResource {
       vmId: vmId,
       name: json['name']?.toString() ?? '',
       type: type,
-      status: _parseStatus(json['status']),
+      status: _parseStatus(
+        json['qmpstatus'] == 'paused' ? 'paused' : json['status'],
+      ),
       cpuUsage: _double(json['cpu']),
       diskBytes: _integer(json["maxdisk"]),
       maxCpu: _integer(json['maxcpu']),

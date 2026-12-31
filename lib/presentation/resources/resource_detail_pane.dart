@@ -1,3 +1,4 @@
+import 'package:pve_manager/app/l10n.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -143,11 +144,13 @@ class _ActionBar extends StatelessWidget {
                   size: 19,
                 ),
           label: Text(
-            start
-                ? '开机'
-                : resource.kind == ResourceKind.qemu
-                ? '打开控制台'
-                : '打开终端',
+            tr(
+              start
+                  ? '开机'
+                  : resource.kind == ResourceKind.qemu
+                  ? '打开控制台'
+                  : '打开终端',
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -238,17 +241,17 @@ Future<void> _confirmPowerAction(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
+      title: Text(tr(title)),
+      content: Text(tr(message)),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('取消'),
+          child: Text(tr('取消')),
         ),
         FilledButton.icon(
           onPressed: () => Navigator.pop(context, true),
           icon: PveIcon(icon, size: 17),
-          label: Text(confirmLabel),
+          label: Text(tr(confirmLabel)),
         ),
       ],
     ),

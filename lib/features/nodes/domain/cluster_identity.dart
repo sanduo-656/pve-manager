@@ -3,7 +3,8 @@ import 'dart:convert';
 /// Require a complete multi-member signature. Local/online flags differ
 /// between endpoints and must never participate in identity.
 class ClusterIdentity {
-  const ClusterIdentity(this.key, this.localNode);
+  const ClusterIdentity(this.key, this.localNode, [this.members = const {}]);
+  final Set<String> members;
   final String key;
   final String? localNode;
 
@@ -50,6 +51,7 @@ class ClusterIdentity {
           : matches.length == 1
           ? matches.single
           : null,
+      Set.unmodifiable(names),
     );
   }
 }

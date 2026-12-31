@@ -1,3 +1,4 @@
+import 'package:pve_manager/app/l10n.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/pve_theme.dart';
@@ -19,9 +20,9 @@ String nodePowerStageLabel(NodePowerTaskViewModel task) => switch (task.stage) {
 
 Color _taskColor(BuildContext context, NodePowerTaskViewModel task) =>
     switch (task.stage) {
-      NodePowerStage.completed => const Color(0xFF13866A),
+      NodePowerStage.completed => PveTheme.onlineText,
       NodePowerStage.failed => Theme.of(context).colorScheme.error,
-      NodePowerStage.unconfirmed => const Color(0xFF9C6500),
+      NodePowerStage.unconfirmed => PveTheme.warnText,
       _ => PveTheme.primaryBlue,
     };
 
@@ -79,11 +80,15 @@ class NodePowerTaskBar extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '${task.connectionName} · ${task.nodeName} · ${task.action == NodePowerAction.shutdown ? '关机任务' : '重启任务'}',
+                      tr(
+                        '${task.connectionName} · ${task.nodeName} · ${task.action == NodePowerAction.shutdown ? '关机任务' : '重启任务'}',
+                      ),
                       style: PveTheme.text(13, 19, weight: FontWeight.w600),
                     ),
                     Text(
-                      '${nodePowerStageLabel(task)}${activeCount > 1 ? ' · $activeCount 项进行中' : ''}',
+                      tr(
+                        '${nodePowerStageLabel(task)}${activeCount > 1 ? ' · $activeCount 项进行中' : ''}',
+                      ),
                       style: PveTheme.text(11, 16, color: color),
                     ),
                   ],
@@ -91,14 +96,16 @@ class NodePowerTaskBar extends StatelessWidget {
               ),
               if (tasks.length > 1)
                 PopupMenuButton<String>(
-                  tooltip: '其他宿主机任务',
+                  tooltip: tr('其他宿主机任务'),
                   onSelected: onOpen,
                   itemBuilder: (context) => [
                     for (final item in tasks)
                       PopupMenuItem(
                         value: item.id,
                         child: Text(
-                          '${item.connectionName} · ${item.nodeName} · ${nodePowerStageLabel(item)}',
+                          tr(
+                            '${item.connectionName} · ${item.nodeName} · ${nodePowerStageLabel(item)}',
+                          ),
                         ),
                       ),
                   ],
@@ -151,14 +158,16 @@ class NodePowerTaskPanel extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          task.action == NodePowerAction.shutdown
-                              ? '宿主机关机任务'
-                              : '宿主机重启任务',
+                          tr(
+                            task.action == NodePowerAction.shutdown
+                                ? '宿主机关机任务'
+                                : '宿主机重启任务',
+                          ),
                           style: PveTheme.text(20, 29, weight: FontWeight.w700),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${task.nodeName} · ${task.connectionName}',
+                          tr('${task.nodeName} · ${task.connectionName}'),
                           style: PveTheme.text(
                             12,
                             18,
@@ -169,7 +178,7 @@ class NodePowerTaskPanel extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    tooltip: '收起任务，继续在后台执行',
+                    tooltip: tr('收起任务，继续在后台执行'),
                     onPressed: onCollapse,
                     icon: const Icon(Icons.keyboard_arrow_down),
                   ),
@@ -202,7 +211,7 @@ class NodePowerTaskPanel extends StatelessWidget {
                                 Semantics(
                                   liveRegion: true,
                                   child: Text(
-                                    nodePowerStageLabel(task),
+                                    tr(nodePowerStageLabel(task)),
                                     style: PveTheme.text(
                                       14,
                                       21,
@@ -213,7 +222,10 @@ class NodePowerTaskPanel extends StatelessWidget {
                                 ),
                                 if (task.message case final message?) ...[
                                   const SizedBox(height: 4),
-                                  Text(message, style: PveTheme.text(12, 18)),
+                                  Text(
+                                    tr(message),
+                                    style: PveTheme.text(12, 18),
+                                  ),
                                 ],
                               ],
                             ),
@@ -225,18 +237,22 @@ class NodePowerTaskPanel extends StatelessWidget {
                     _TaskStages(task: task),
                     const SizedBox(height: 20),
                     Text(
-                      '虚拟机 / 容器 · 已确认停止 ${task.stoppedGuestCount} / ${task.guests.length}',
+                      tr(
+                        '虚拟机 / 容器 · 已确认停止 ${task.stoppedGuestCount} / ${task.guests.length}',
+                      ),
                       style: PveTheme.text(14, 21, weight: FontWeight.w600),
                     ),
                     const SizedBox(height: 8),
                     if (task.guests.isEmpty)
                       Text(
-                        task.stage == NodePowerStage.preparing
-                            ? '正在读取此节点上的虚拟机和容器。'
-                            : task.stage == NodePowerStage.failed ||
-                                  task.stage == NodePowerStage.unconfirmed
-                            ? '未能确认此节点上的虚拟机和容器清单。'
-                            : '没有需要关闭的虚拟机或容器。',
+                        tr(
+                          task.stage == NodePowerStage.preparing
+                              ? '正在读取此节点上的虚拟机和容器。'
+                              : task.stage == NodePowerStage.failed ||
+                                    task.stage == NodePowerStage.unconfirmed
+                              ? '未能确认此节点上的虚拟机和容器清单。'
+                              : '没有需要关闭的虚拟机或容器。',
+                        ),
                         style: PveTheme.text(
                           12,
                           18,
@@ -251,7 +267,7 @@ class NodePowerTaskPanel extends StatelessWidget {
                         tilePadding: EdgeInsets.zero,
                         childrenPadding: const EdgeInsets.only(bottom: 8),
                         title: Text(
-                          '任务日志（${task.logs.length}）',
+                          tr('任务日志（${task.logs.length}）'),
                           style: PveTheme.text(13, 20, weight: FontWeight.w600),
                         ),
                         children: [
@@ -272,19 +288,17 @@ class NodePowerTaskPanel extends StatelessWidget {
                     if (task.stage == NodePowerStage.unconfirmed) ...[
                       const SizedBox(height: 14),
                       Text(
-                        task.action == NodePowerAction.shutdown
-                            ? '连接中断不能证明物理机已关机。已保留最后进度，请恢复连接后确认结果。'
-                            : '连接中断无法确认物理机已完成重启。已保留最后进度，请恢复连接后确认结果。',
-                        style: PveTheme.text(
-                          12,
-                          18,
-                          color: const Color(0xFF9C6500),
+                        tr(
+                          task.action == NodePowerAction.shutdown
+                              ? '连接中断不能证明物理机已关机。已保留最后进度，请恢复连接后确认结果。'
+                              : '连接中断无法确认物理机已完成重启。已保留最后进度，请恢复连接后确认结果。',
                         ),
+                        style: PveTheme.text(12, 18, color: PveTheme.warnText),
                       ),
                     ],
                     const SizedBox(height: 14),
                     Text(
-                      '收起面板不会取消已提交的任务。',
+                      tr('收起面板不会取消已提交的任务。'),
                       style: PveTheme.text(
                         11,
                         17,
@@ -339,9 +353,9 @@ class _TaskStages extends StatelessWidget {
                 SizedBox.square(
                   dimension: 22,
                   child: currentStep > index
-                      ? const Icon(
+                      ? Icon(
                           Icons.check_circle,
-                          color: Color(0xFF13866A),
+                          color: PveTheme.onlineText,
                           size: 22,
                         )
                       : currentStep == index && attention
@@ -366,7 +380,7 @@ class _TaskStages extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    labels[index],
+                    tr(labels[index]),
                     style: PveTheme.text(
                       12,
                       20,
@@ -401,10 +415,10 @@ class _GuestRow extends StatelessWidget {
       GuestShutdownStatus.failed => '关闭失败',
     };
     final color = switch (guest.status) {
-      GuestShutdownStatus.stopped => const Color(0xFF13866A),
+      GuestShutdownStatus.stopped => PveTheme.onlineText,
       GuestShutdownStatus.shuttingDown => PveTheme.primaryBlue,
       GuestShutdownStatus.failed => Theme.of(context).colorScheme.error,
-      GuestShutdownStatus.unknown => const Color(0xFF9C6500),
+      GuestShutdownStatus.unknown => PveTheme.warnText,
       _ => PveTheme.secondaryText,
     };
     return Container(
@@ -436,13 +450,15 @@ class _GuestRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${guest.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${guest.guestId} · $label',
+                  tr(
+                    '${guest.kind == ResourceKind.qemu ? 'VM' : 'CT'} ${guest.guestId} · $label',
+                  ),
                   style: PveTheme.text(11, 17, color: color),
                 ),
                 if (guest.detail case final detail?) ...[
                   const SizedBox(height: 2),
                   Text(
-                    detail,
+                    tr(detail),
                     style: PveTheme.text(11, 17, color: PveTheme.secondaryText),
                   ),
                 ],
@@ -458,10 +474,10 @@ class _GuestRow extends StatelessWidget {
               ),
             )
           else if (guest.status == GuestShutdownStatus.stopped)
-            const Icon(
+            Icon(
               Icons.check_circle_outline,
               size: 18,
-              color: Color(0xFF13866A),
+              color: PveTheme.onlineText,
             ),
         ],
       ),

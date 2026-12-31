@@ -1,3 +1,4 @@
+import 'package:pve_manager/app/l10n.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -36,7 +37,7 @@ class NodeMonitoringPane extends StatelessWidget {
               border: Border.all(color: colors.outlineVariant),
             ),
             child: Text(
-              '数据已过期，显示上次成功采集的结果。',
+              tr('数据已过期，显示上次成功采集的结果。'),
               style: inventoryText(12, color: colors.onSurfaceVariant),
             ),
           ),
@@ -76,7 +77,7 @@ class NodeMonitoringPane extends StatelessWidget {
                   for (final timeframe in PveNodeTimeframe.values)
                     ChoiceChip(
                       key: ValueKey('monitoring-timeframe-${timeframe.name}'),
-                      label: Text(_timeframeLabel(timeframe)),
+                      label: Text(tr(_timeframeLabel(timeframe))),
                       selected: state.timeframe == timeframe,
                       showCheckmark: false,
                       onSelected: onTimeframeChanged == null
@@ -95,7 +96,7 @@ class NodeMonitoringPane extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                'PVE 汇总采样 · 缺失数据以断线显示',
+                tr('PVE 汇总采样 · 缺失数据以断线显示'),
                 style: inventoryText(11, color: colors.onSurfaceVariant),
               ),
               const SizedBox(height: 14),
@@ -235,7 +236,7 @@ class _MonitoringSection extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  title,
+                  tr(title),
                   style: inventoryText(
                     14,
                     color: colors.onSurface,
@@ -244,7 +245,7 @@ class _MonitoringSection extends StatelessWidget {
                 ),
               ),
               IconButton(
-                tooltip: '刷新$title',
+                tooltip: tr('刷新$title'),
                 onPressed: isLoading ? null : onRefresh,
                 icon: const Icon(Icons.refresh_rounded, size: 18),
                 visualDensity: VisualDensity.compact,
@@ -253,7 +254,9 @@ class _MonitoringSection extends StatelessWidget {
             ],
           ),
           Text(
-            updatedAt == null ? '尚未更新' : '更新于 ${_dateTimeLabel(updatedAt!)}',
+            tr(
+              updatedAt == null ? '尚未更新' : '更新于 ${_dateTimeLabel(updatedAt!)}',
+            ),
             style: inventoryText(11, color: colors.onSurfaceVariant),
           ),
           if (isLoading) ...[
@@ -263,7 +266,7 @@ class _MonitoringSection extends StatelessWidget {
           if (error != null) ...[
             const SizedBox(height: 10),
             Text(
-              hasData ? '$error\n保留上次成功采集的数据。' : error!,
+              tr(hasData ? '$error\n保留上次成功采集的数据。' : error!),
               style: inventoryText(12, color: colors.error),
             ),
             if (onRefresh != null)
@@ -271,7 +274,7 @@ class _MonitoringSection extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: TextButton(
                   onPressed: isLoading ? null : onRefresh,
-                  child: const Text('重试'),
+                  child: Text(tr('重试')),
                 ),
               ),
           ],
@@ -310,7 +313,7 @@ class _EmptyMetrics extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 14),
     child: Text(
-      message,
+      tr(message),
       style: inventoryText(
         12,
         color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -424,7 +427,7 @@ class _SnapshotMetrics extends StatelessWidget {
         ],
         const SizedBox(height: 10),
         Text(
-          '网络为所选时间范围的 PVE 汇总采样，非秒级实时速率。',
+          tr('网络为所选时间范围的 PVE 汇总采样，非秒级实时速率。'),
           style: inventoryText(11, color: colors.onSurfaceVariant),
         ),
       ],
@@ -461,13 +464,16 @@ class _MetricCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(label, style: inventoryText(11, color: colors.onSurfaceVariant)),
+          Text(
+            tr(label),
+            style: inventoryText(11, color: colors.onSurfaceVariant),
+          ),
           const SizedBox(height: 7),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              value,
+              tr(value),
               style: inventoryText(
                 21,
                 color: colors.onSurface,
@@ -478,7 +484,7 @@ class _MetricCard extends StatelessWidget {
           ),
           const SizedBox(height: 7),
           Text(
-            detail,
+            tr(detail),
             style: inventoryText(11, color: colors.onSurfaceVariant),
           ),
           if (normalized != null) ...[
@@ -510,10 +516,13 @@ class _MetricDetail extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: inventoryText(11, color: colors.onSurfaceVariant)),
+        Text(
+          tr(label),
+          style: inventoryText(11, color: colors.onSurfaceVariant),
+        ),
         const SizedBox(height: 3),
         Text(
-          value,
+          tr(value),
           style: inventoryText(
             12,
             color: colors.onSurface,
@@ -537,7 +546,7 @@ class _StorageMetrics extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          storage.id,
+          tr(storage.id),
           style: inventoryText(
             13,
             color: colors.onSurface,
@@ -546,7 +555,9 @@ class _StorageMetrics extends StatelessWidget {
         ),
         const SizedBox(height: 5),
         Text(
-          '${storage.type} · ${_booleanLabel(storage.isActive, '可用', '不可用')} · ${_booleanLabel(storage.isEnabled, '已启用', '已禁用')}${storage.isShared == true ? ' · 共享' : ''}',
+          tr(
+            '${storage.type} · ${_booleanLabel(storage.isActive, '可用', '不可用')} · ${_booleanLabel(storage.isEnabled, '已启用', '已禁用')}${storage.isShared == true ? ' · 共享' : ''}',
+          ),
           style: inventoryText(
             11,
             color: storage.isActive == false
@@ -556,7 +567,9 @@ class _StorageMetrics extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          '${_bytesValue(storage.usedBytes)} / ${_bytesValue(storage.totalBytes)}',
+          tr(
+            '${_bytesValue(storage.usedBytes)} / ${_bytesValue(storage.totalBytes)}',
+          ),
           style: inventoryText(13, color: colors.onSurface, numeric: true),
         ),
         if (fraction != null) ...[
@@ -573,7 +586,9 @@ class _StorageMetrics extends StatelessWidget {
         ],
         const SizedBox(height: 7),
         Text(
-          '可用 ${_bytesValue(storage.availableBytes)} · 使用率 ${_percentValue(fraction == null ? null : fraction * 100)}',
+          tr(
+            '可用 ${_bytesValue(storage.availableBytes)} · 使用率 ${_percentValue(fraction == null ? null : fraction * 100)}',
+          ),
           style: inventoryText(11, color: colors.onSurfaceVariant),
         ),
       ],
@@ -630,7 +645,7 @@ class _TrendChart extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          title,
+          tr(title),
           style: inventoryText(
             13,
             color: colors.onSurface,
@@ -656,7 +671,7 @@ class _TrendChart extends StatelessWidget {
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    line.label,
+                    tr(line.label),
                     style: inventoryText(11, color: colors.onSurfaceVariant),
                   ),
                 ],
@@ -675,7 +690,7 @@ class _TrendChart extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    valueLabel(ceiling),
+                    tr(valueLabel(ceiling)),
                     style: inventoryText(10, color: colors.onSurfaceVariant),
                   ),
                   const SizedBox(height: 5),
@@ -696,7 +711,7 @@ class _TrendChart extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          _dateTimeLabel(ordered.first.time),
+                          tr(_dateTimeLabel(ordered.first.time)),
                           style: inventoryText(
                             10,
                             color: colors.onSurfaceVariant,
@@ -706,7 +721,7 @@ class _TrendChart extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          _dateTimeLabel(ordered.last.time),
+                          tr(_dateTimeLabel(ordered.last.time)),
                           textAlign: TextAlign.right,
                           style: inventoryText(
                             10,
@@ -723,7 +738,7 @@ class _TrendChart extends StatelessWidget {
         if (allValues.isNotEmpty) ...[
           const SizedBox(height: 7),
           Text(
-            summary,
+            tr(summary),
             style: inventoryText(11, color: colors.onSurfaceVariant),
           ),
         ],

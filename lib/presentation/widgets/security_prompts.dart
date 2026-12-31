@@ -1,3 +1,5 @@
+import 'package:pve_manager/app/l10n.dart';
+import '../theme/pve_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -30,11 +32,11 @@ class CertificateApprovalPane extends StatelessWidget {
               Icon(
                 isChanged ? Icons.gpp_bad_outlined : Icons.gpp_maybe_outlined,
                 size: 48,
-                color: isChanged ? colors.error : const Color(0xFFB54708),
+                color: isChanged ? colors.error : PveTheme.warnText,
               ),
               const SizedBox(height: 16),
               Text(
-                isChanged ? '服务器证书已变化' : '确认服务器证书',
+                tr(isChanged ? '服务器证书已变化' : '确认服务器证书'),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
@@ -55,7 +57,11 @@ class CertificateApprovalPane extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                isChanged ? '请先通过可信渠道核对新指纹。未确认前连接保持阻断。' : '请通过可信渠道核对指纹后再固定此证书。',
+                tr(
+                  isChanged
+                      ? '请先通过可信渠道核对新指纹。未确认前连接保持阻断。'
+                      : '请通过可信渠道核对指纹后再固定此证书。',
+                ),
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: isChanged ? colors.error : colors.onSurfaceVariant,
                 ),
@@ -68,7 +74,7 @@ class CertificateApprovalPane extends StatelessWidget {
                 children: [
                   TextButton(
                     onPressed: () => onReject(),
-                    child: const Text('取消'),
+                    child: Text(tr('取消')),
                   ),
                   FilledButton.icon(
                     style: isChanged
@@ -79,7 +85,7 @@ class CertificateApprovalPane extends StatelessWidget {
                         : null,
                     onPressed: () => onApprove(),
                     icon: const Icon(Icons.fingerprint),
-                    label: Text(isChanged ? '确认并重新固定' : '确认并固定'),
+                    label: Text(tr(isChanged ? '确认并重新固定' : '确认并固定')),
                   ),
                 ],
               ),
@@ -110,7 +116,7 @@ class _FingerprintBlock extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: Theme.of(context).textTheme.labelMedium),
+          Text(tr(label), style: Theme.of(context).textTheme.labelMedium),
           const SizedBox(height: 6),
           SelectableText(
             value,
@@ -168,14 +174,14 @@ class _TotpChallengeDialogState extends State<TotpChallengeDialog> {
     return AlertDialog(
       scrollable: true,
       icon: const Icon(Icons.phonelink_lock),
-      title: const Text('输入动态验证码'),
+      title: Text(tr('输入动态验证码')),
       content: SizedBox(
         width: 380,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.connectionName),
+            Text(tr(widget.connectionName)),
             const SizedBox(height: 16),
             TextField(
               key: const ValueKey('totp-code-field'),
@@ -189,7 +195,7 @@ class _TotpChallengeDialogState extends State<TotpChallengeDialog> {
                 LengthLimitingTextInputFormatter(16),
               ],
               decoration: InputDecoration(
-                labelText: 'TOTP 验证码',
+                labelText: tr('TOTP 验证码'),
                 errorText: widget.errorMessage,
               ),
               onSubmitted: _isValid && !widget.isSubmitting
@@ -202,7 +208,7 @@ class _TotpChallengeDialogState extends State<TotpChallengeDialog> {
       actions: [
         TextButton(
           onPressed: widget.isSubmitting ? null : () => Navigator.pop(context),
-          child: const Text('取消'),
+          child: Text(tr('取消')),
         ),
         FilledButton.icon(
           onPressed: _isValid && !widget.isSubmitting
@@ -214,7 +220,7 @@ class _TotpChallengeDialogState extends State<TotpChallengeDialog> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.login),
-          label: const Text('验证'),
+          label: Text(tr('验证')),
         ),
       ],
     );

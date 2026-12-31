@@ -1,15 +1,16 @@
+import 'package:pve_manager/app/l10n.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/pve_theme.dart';
 import 'pve_icon.dart';
 
-const inventoryInk = PveTheme.textColor;
-const inventoryMuted = PveTheme.secondaryText;
-const inventoryBorder = PveTheme.cardBorder;
+Color get inventoryInk => PveTheme.textColor;
+Color get inventoryMuted => PveTheme.secondaryText;
+Color get inventoryBorder => PveTheme.cardBorder;
 
 TextStyle inventoryText(
   double size, {
-  Color color = inventoryInk,
+  Color? color,
   FontWeight weight = FontWeight.w400,
   double? height,
   bool numeric = false,
@@ -18,7 +19,7 @@ TextStyle inventoryText(
   fontFamily: numeric ? 'Inter' : 'Noto Sans SC',
   fontSize: size,
   fontWeight: weight,
-  color: color,
+  color: color ?? inventoryInk,
   height:
       height ??
       (size == 11
@@ -111,7 +112,7 @@ class InventoryConnectionLine extends StatelessWidget {
           if (summaryText != null)
             Expanded(
               child: Text(
-                summaryText!,
+                tr(summaryText!),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: inventoryText(11, color: PveTheme.secondaryText),
@@ -121,7 +122,7 @@ class InventoryConnectionLine extends StatelessWidget {
             const Spacer(),
           const SizedBox(width: 8),
           Text(
-            _updatedLabel,
+            tr(_updatedLabel),
             style: inventoryText(11, color: PveTheme.secondaryText),
           ),
         ],
@@ -150,7 +151,7 @@ class _HostFilterChip extends StatelessWidget {
     selected: selected,
     label: label,
     child: Material(
-      color: selected ? PveTheme.textColor : Colors.white,
+      color: selected ? PveTheme.darkButton : PveTheme.card,
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         onTap: onTap,
@@ -191,7 +192,7 @@ class _HostFilterChip extends StatelessWidget {
               ],
               Flexible(
                 child: Text(
-                  label,
+                  label.startsWith('全部') ? tr(label) : label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: inventoryText(
@@ -236,7 +237,7 @@ class InventoryOverview extends StatelessWidget {
         ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
         : const EdgeInsets.all(18),
     decoration: BoxDecoration(
-      gradient: const LinearGradient(
+      gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [PveTheme.heroStart, PveTheme.heroEnd],
@@ -254,7 +255,7 @@ class InventoryOverview extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              title,
+              tr(title),
               maxLines: stacked ? 2 : 1,
               overflow: TextOverflow.ellipsis,
               style: inventoryText(
@@ -269,7 +270,7 @@ class InventoryOverview extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.end,
               children: [
                 Text(
-                  '$total',
+                  tr('$total'),
                   style: inventoryText(
                     compact ? 26 : 34,
                     numeric: true,
@@ -282,7 +283,7 @@ class InventoryOverview extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Text(
-                    unit,
+                    tr(unit),
                     style: inventoryText(12, color: const Color(0xFFCBD5E1)),
                   ),
                 ),
@@ -303,7 +304,7 @@ class InventoryOverview extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             Text(
-              counts.keys.elementAt(i),
+              tr(counts.keys.elementAt(i)),
               style: inventoryText(
                 11.5,
                 color: _breakdownTextColor(counts.keys.elementAt(i)),
@@ -313,7 +314,7 @@ class InventoryOverview extends StatelessWidget {
             ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 20),
               child: Text(
-                '${counts.values.elementAt(i)}',
+                tr('${counts.values.elementAt(i)}'),
                 textAlign: TextAlign.right,
                 style: inventoryText(
                   13,
@@ -443,7 +444,7 @@ class _HeroMetricBar extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                label,
+                tr(label),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: inventoryText(11, color: const Color(0xFFCBD5E1)),
@@ -451,7 +452,7 @@ class _HeroMetricBar extends StatelessWidget {
             ),
             const SizedBox(width: 4),
             Text(
-              formatPercent(value),
+              tr(formatPercent(value)),
               style: inventoryText(
                 11,
                 numeric: true,
@@ -502,7 +503,7 @@ class InventoryFilterMenu extends StatelessWidget {
     this.icon = PveIconName.chevronDown,
     this.height = 36,
     this.textSize = 12,
-    this.color = PveTheme.secondaryText,
+    this.color,
     this.textWeight = FontWeight.w500,
   });
   final String label;
@@ -512,7 +513,7 @@ class InventoryFilterMenu extends StatelessWidget {
   final PveIconName icon;
   final double height;
   final double textSize;
-  final Color color;
+  final Color? color;
   final FontWeight textWeight;
   @override
   Widget build(BuildContext context) => PopupMenuButton<String>(
@@ -524,7 +525,7 @@ class InventoryFilterMenu extends StatelessWidget {
       for (final item in items.entries)
         PopupMenuItem(
           value: item.key,
-          child: Text(item.value, style: inventoryText(13)),
+          child: Text(tr(item.value), style: inventoryText(13)),
         ),
     ],
     child: SizedBox(
@@ -538,10 +539,14 @@ class InventoryFilterMenu extends StatelessWidget {
           ],
           Flexible(
             child: Text(
-              items[value] ?? '全部连接',
+              tr(items[value] ?? '全部连接'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: inventoryText(textSize, color: color, weight: textWeight),
+              style: inventoryText(
+                textSize,
+                color: color ?? PveTheme.secondaryText,
+                weight: textWeight,
+              ),
             ),
           ),
           if (icon != PveIconName.slidersHorizontal) ...[
@@ -571,7 +576,7 @@ class InventoryTypeButton extends StatelessWidget {
     button: true,
     selected: selected,
     child: Material(
-      color: selected ? PveTheme.primarySoft : Colors.white,
+      color: selected ? PveTheme.selected : PveTheme.card,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         onTap: onPressed,
@@ -585,7 +590,7 @@ class InventoryTypeButton extends StatelessWidget {
           ),
           child: Center(
             child: Text(
-              label,
+              tr(label),
               style: inventoryText(
                 12,
                 color: selected ? PveTheme.primaryBlue : PveTheme.bodyText,
@@ -649,12 +654,12 @@ class InventoryUsage extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              label,
+              tr(label),
               style: inventoryText(11, color: PveTheme.secondaryText),
             ),
           ),
           Text(
-            value,
+            tr(value),
             style: inventoryText(
               11,
               numeric: true,
@@ -688,7 +693,7 @@ class InventoryTrack extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) => Stack(
           children: [
-            const Positioned.fill(child: ColoredBox(color: Color(0xFFE6ECF5))),
+            Positioned.fill(child: ColoredBox(color: PveTheme.track)),
             SizedBox(
               width: constraints.maxWidth * (normalizedProgress(progress) ?? 0),
               height: detail ? 6 : 4,
@@ -721,7 +726,7 @@ class InventorySurface extends StatelessWidget {
     width: double.infinity,
     padding: padding,
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: PveTheme.card,
       borderRadius: BorderRadius.circular(radius),
       boxShadow: PveTheme.cardShadow,
     ),
@@ -755,7 +760,7 @@ class InventoryMetric extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          label,
+          tr(label),
           style: inventoryText(
             12,
             color: PveTheme.secondaryText,
@@ -769,7 +774,7 @@ class InventoryMetric extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              value,
+              tr(value),
               style: inventoryText(
                 28,
                 numeric: true,
@@ -783,7 +788,7 @@ class InventoryMetric extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          description,
+          tr(description),
           style: inventoryText(11, color: PveTheme.secondaryText),
         ),
         const SizedBox(height: 10),
@@ -805,11 +810,16 @@ class InventoryMetadataRow extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: inventoryText(12.5, color: PveTheme.secondaryText)),
+      Text(
+        tr(label),
+        style: inventoryText(12.5, color: PveTheme.secondaryText),
+      ),
       const SizedBox(width: 20),
       Expanded(
         child: Text(
-          value,
+          label == '所在物理机' || label == '所属连接' || label == '节点'
+              ? value
+              : tr(value),
           textAlign: TextAlign.right,
           style: inventoryText(
             12.5,
@@ -841,7 +851,7 @@ class InventoryDetailHeading extends StatelessWidget {
           Tooltip(
             message: backLabel,
             child: Material(
-              color: Colors.white,
+              color: PveTheme.card,
               borderRadius: BorderRadius.circular(11),
               child: InkWell(
                 borderRadius: BorderRadius.circular(11),
@@ -853,7 +863,7 @@ class InventoryDetailHeading extends StatelessWidget {
                     borderRadius: BorderRadius.circular(11),
                     border: Border.all(color: PveTheme.cardBorder),
                   ),
-                  child: const Center(
+                  child: Center(
                     child: PveIcon(
                       PveIconName.arrowLeft,
                       size: 18,
@@ -868,7 +878,7 @@ class InventoryDetailHeading extends StatelessWidget {
         ],
         Expanded(
           child: Text(
-            title,
+            tr(title),
             style: inventoryText(
               21,
               weight: FontWeight.w700,
@@ -895,15 +905,15 @@ class InventoryButtonContent extends StatelessWidget {
     children: [
       icon,
       const SizedBox(width: 7),
-      Flexible(child: Text(label)),
+      Flexible(child: Text(tr(label))),
     ],
   );
 }
 
 ButtonStyle inventoryPrimaryButtonStyle() => FilledButton.styleFrom(
-  backgroundColor: PveTheme.textColor,
+  backgroundColor: PveTheme.darkButton,
   foregroundColor: Colors.white,
-  disabledBackgroundColor: const Color(0xFFE2E8F0),
+  disabledBackgroundColor: PveTheme.subtleSurface,
   disabledForegroundColor: PveTheme.hintText,
   minimumSize: const Size(0, 50),
   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -914,7 +924,7 @@ ButtonStyle inventoryPrimaryButtonStyle() => FilledButton.styleFrom(
 
 ButtonStyle inventorySecondaryButtonStyle({bool danger = false}) =>
     OutlinedButton.styleFrom(
-      backgroundColor: Colors.white,
+      backgroundColor: PveTheme.card,
       foregroundColor: danger ? PveTheme.offlineText : PveTheme.bodyText,
       disabledForegroundColor: const Color(0xFF94A3B8),
       minimumSize: const Size(0, 48),
@@ -949,7 +959,7 @@ String formatBytes(int bytes) {
   const gib = 1024 * 1024 * 1024;
   const mib = 1024 * 1024;
   if (bytes >= gib) return '${(bytes / gib).toStringAsFixed(1)} GiB';
-  if (bytes >= mib) return '${(bytes / mib).toStringAsFixed(0)} MiB';
+  if (bytes >= mib) return '${(bytes / mib).toStringAsFixed(1)} MiB';
   if (bytes >= 1024) return '${(bytes / 1024).toStringAsFixed(1)} KiB';
   return '$bytes B';
 }

@@ -10,9 +10,7 @@ import 'package:pve_manager/presentation/presentation.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('rt2w7 stays light when the platform prefers dark', (
-    tester,
-  ) async {
+  testWidgets('default appearance follows system dark mode', (tester) async {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final store = ConnectionStore(
@@ -32,10 +30,10 @@ void main() {
     await tester.pumpAndSettle();
     final form = find.byType(ConnectionForm);
     expect(form, findsOneWidget);
-    expect(Theme.of(tester.element(form)).brightness, Brightness.light);
+    expect(Theme.of(tester.element(form)).brightness, Brightness.dark);
     expect(
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
-      ThemeMode.light,
+      ThemeMode.system,
     );
     expect(find.byKey(const ValueKey('acceptance-system-bar')), findsNothing);
     expect(find.text('9:41'), findsNothing);

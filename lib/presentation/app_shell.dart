@@ -1,3 +1,5 @@
+import 'package:pve_manager/app/l10n.dart';
+import '../app/preferences.dart';
 import 'package:flutter/material.dart';
 
 import '../core/platform/device_layout.dart';
@@ -39,8 +41,16 @@ class AppShell extends StatelessWidget {
       AppSection.connections => '管理你的服务器连接',
     };
     final titleStyle = PveTheme.text(
-      tablet ? 21 : 24,
-      tablet ? 28 : 30,
+      tablet
+          ? 21
+          : preferences.english && textScaler.scale(14) > 20
+          ? 16
+          : 24,
+      tablet
+          ? 28
+          : preferences.english && textScaler.scale(14) > 20
+          ? 21
+          : 30,
       weight: FontWeight.w700,
       letterSpacing: -0.4,
     );
@@ -52,7 +62,7 @@ class AppShell extends StatelessWidget {
             .clamp(1.0, double.infinity);
     double textHeight(String text, TextStyle style) {
       final painter = TextPainter(
-        text: TextSpan(text: text, style: style),
+        text: TextSpan(text: tr(text), style: style),
         textDirection: Directionality.of(context),
         textScaler: textScaler,
       )..layout(maxWidth: headerWidth);
@@ -64,7 +74,7 @@ class AppShell extends StatelessWidget {
     final headerHeight =
         ((tablet ? 24 : 30) +
                 textHeight(
-                  versionLabel == null ? title : '$title $versionLabel',
+                  versionLabel == null ? title : '${tr(title)} $versionLabel',
                   titleStyle,
                 ) +
                 4 +
@@ -94,7 +104,7 @@ class AppShell extends StatelessWidget {
                               runSpacing: 4,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Text(title, style: titleStyle),
+                                Text(tr(title), style: titleStyle),
                                 if (versionLabel != null &&
                                     versionLabel!.isNotEmpty)
                                   Container(
@@ -111,8 +121,8 @@ class AppShell extends StatelessWidget {
                                       ),
                                     ),
                                     child: Text(
-                                      versionLabel!,
-                                      style: const TextStyle(
+                                      tr(versionLabel!),
+                                      style: TextStyle(
                                         fontFamily: 'Inter',
                                         fontSize: 11,
                                         height: 1.3,
@@ -124,7 +134,7 @@ class AppShell extends StatelessWidget {
                               ],
                             ),
                             const SizedBox(height: 2),
-                            Text(subtitle, style: subtitleStyle),
+                            Text(tr(subtitle), style: subtitleStyle),
                           ],
                         ),
                       ),
@@ -154,7 +164,7 @@ class AppShell extends StatelessWidget {
                     selectedSection: selectedSection,
                     onSectionSelected: onSectionSelected,
                   ),
-                  const VerticalDivider(
+                  VerticalDivider(
                     width: 1,
                     thickness: 1,
                     color: PveTheme.cardBorder,
@@ -176,7 +186,7 @@ class AppShell extends StatelessWidget {
                   height: navigationHeight,
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: PveTheme.card,
                     borderRadius: BorderRadius.circular(33),
                     border: Border.all(color: PveTheme.cardBorder),
                     boxShadow: const [
@@ -226,7 +236,7 @@ class _TabletNavigation extends StatelessWidget {
     return Container(
       key: const ValueKey('app-navigation-rail'),
       width: 82,
-      color: Colors.white,
+      color: PveTheme.card,
       child: Column(
         children: [
           Expanded(
@@ -274,6 +284,19 @@ class _TabletNavigation extends StatelessWidget {
                 rail: true,
               ),
             ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: SquareAction(
+              PveTheme.dark ? '切换浅色' : '切换深色',
+              PveTheme.dark
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+              () => preferences.change(
+                theme: PveTheme.dark ? ThemeMode.light : ThemeMode.dark,
+              ),
+              rail: true,
+            ),
+          ),
         ],
       ),
     );
@@ -299,7 +322,7 @@ class _NavigationItem extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: label,
+      label: tr(label),
       child: Material(
         color: selected ? PveTheme.primarySoft : Colors.transparent,
         borderRadius: BorderRadius.circular(24),
@@ -320,15 +343,18 @@ class _NavigationItem extends StatelessWidget {
                 color: selected ? PveTheme.primaryBlue : PveTheme.hintText,
               ),
               const SizedBox(height: 2),
-              Text(
-                label,
-                style: PveTheme.text(
-                  11,
-                  16,
-                  weight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: selected
-                      ? PveTheme.primaryBlue
-                      : PveTheme.secondaryText,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  tr(label),
+                  style: PveTheme.text(
+                    11,
+                    16,
+                    weight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected
+                        ? PveTheme.primaryBlue
+                        : PveTheme.secondaryText,
+                  ),
                 ),
               ),
             ],

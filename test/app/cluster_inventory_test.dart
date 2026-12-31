@@ -1,3 +1,5 @@
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pve_manager/app/preferences.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -21,6 +23,7 @@ import 'package:pve_manager/presentation/widgets/inventory_widgets.dart';
 import '../support/rt2w7_acceptance.dart' show loadRt2w7Fonts, captureRt2w7Png;
 
 part 'protection_cases.dart';
+part 'phase_two.dart';
 
 class _LoopbackOverrides extends HttpOverrides {}
 
@@ -29,7 +32,7 @@ class _Lab {
   final int status;
   final bool standalone, mixed;
   static const mib = 1024 * 1024;
-  bool moved = false;
+  bool moved = false, offlineSecond = false, paused = false, power = true;
   int writes = 0;
   http.Response Function(int, http.Request)? protection;
   bool lxc = false;
@@ -72,7 +75,8 @@ class _Lab {
         '/': {
           'VM.Audit': 1,
           'VM.Console': 1,
-          'VM.PowerMgmt': 1,
+          'VM.PowerMgmt': power ? 1 : 0,
+          'VM.Migrate': 1,
           'Sys.Audit': 1,
         },
       });
@@ -99,7 +103,7 @@ class _Lab {
             {
               'type': 'node',
               'node': standalone ? 'pve' : 'pve$i',
-              'status': 'online',
+              'status': offlineSecond && i == 2 ? 'offline' : 'online',
               'cpu': 0.01,
               'maxcpu': 24,
               'mem': (i == 1 ? 320 : 70) * 32 * mib,
@@ -122,6 +126,7 @@ class _Lab {
                 ? 'pve2'
                 : 'pve1',
             'status': 'running',
+            if (paused) 'qmpstatus': 'paused',
             'cpu': i == 0 ? 0.05 : 0.04,
             'mem': (i == 0 ? memory : 34) * 64 * mib,
             'maxmem': 100 * 64 * mib,
@@ -204,6 +209,7 @@ class _Lab {
 }
 
 void main() {
+  phaseTwo();
   _protectionCases();
   test('identity requires a matching complete multi-member signature', () {
     final lab = _Lab();
@@ -431,8 +437,8 @@ void main() {
       }
       await capture('resources');
       expect(find.text('v0.7.0'), findsOneWidget);
-      expect(find.textContaining('+17'), findsNothing);
-      expect(find.textContaining('build 17'), findsNothing);
+      expect(find.textContaining('+18'), findsNothing);
+      expect(find.textContaining('build 18'), findsNothing);
       if (size.width != 320) {
         expect(find.text('pve1 · 2 台资源'), findsOneWidget);
       }
@@ -464,8 +470,8 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(find.text('空闲 · 0 台'), findsOneWidget);
-      await tester.ensureVisible(find.text('主控主机 A (机房)'));
-      await tester.tap(find.text('主控主机 A (机房)'));
+      await tester.ensureVisible(find.text('主控主机 A (机房)').first);
+      await tester.tap(find.text('主控主机 A (机房)').first);
       await capture('node-detail');
       expect(find.text('pve1'), findsWidgets);
       expect(find.text('主控主机 A (机房)'), findsWidgets);

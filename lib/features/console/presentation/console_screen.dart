@@ -1,3 +1,4 @@
+import 'package:pve_manager/app/l10n.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -416,7 +417,7 @@ class _ConsoleScreenState extends State<ConsoleScreen> {
     if (!mounted || _isDisposed || _isLeaving) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(SnackBar(content: Text(tr(message))));
   }
 
   Future<void> _leave() async {
@@ -496,7 +497,7 @@ class _ConsoleScreenState extends State<ConsoleScreen> {
         appBar: AppBar(
           backgroundColor: Theme.of(context).colorScheme.surface,
           leading: IconButton(
-            tooltip: '返回',
+            tooltip: tr('返回'),
             onPressed: _leave,
             icon: const Icon(Icons.arrow_back),
           ),
@@ -507,13 +508,13 @@ class _ConsoleScreenState extends State<ConsoleScreen> {
           ),
           actions: <Widget>[
             IconButton(
-              tooltip: '刷新控制台',
+              tooltip: tr('刷新控制台'),
               onPressed: _reload,
               icon: const Icon(Icons.refresh),
             ),
             if (!_isTabletDevice)
               IconButton(
-                tooltip: _isLandscape ? '切换为竖屏' : '切换为横屏',
+                tooltip: tr(_isLandscape ? '切换为竖屏' : '切换为横屏'),
                 onPressed: _toggleOrientation,
                 icon: Icon(
                   _isLandscape
@@ -522,7 +523,7 @@ class _ConsoleScreenState extends State<ConsoleScreen> {
                 ),
               ),
             IconButton(
-              tooltip: _isImmersive ? '退出沉浸模式' : '进入沉浸模式',
+              tooltip: tr(_isImmersive ? '退出沉浸模式' : '进入沉浸模式'),
               onPressed: _toggleImmersiveMode,
               icon: Icon(
                 _isImmersive ? Icons.fullscreen_exit : Icons.fullscreen,
@@ -558,7 +559,7 @@ class _ConsoleScreenState extends State<ConsoleScreen> {
                           ),
                           const SizedBox(height: 16),
                           Text(
-                            error,
+                            tr(error),
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyLarge,
                           ),
@@ -566,7 +567,7 @@ class _ConsoleScreenState extends State<ConsoleScreen> {
                           FilledButton.icon(
                             onPressed: _reload,
                             icon: const Icon(Icons.refresh),
-                            label: const Text('重试'),
+                            label: Text(tr('重试')),
                           ),
                         ],
                       ),

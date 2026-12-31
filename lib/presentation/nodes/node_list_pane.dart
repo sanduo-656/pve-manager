@@ -1,3 +1,4 @@
+import 'package:pve_manager/app/l10n.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/pve_theme.dart';
@@ -147,8 +148,8 @@ class _NodeListPaneState extends State<NodeListPane> {
                     hintStyle: WidgetStatePropertyAll(
                       inventoryText(13, color: PveTheme.hintText),
                     ),
-                    hintText: '搜索节点名或主机别名',
-                    leading: const Padding(
+                    hintText: tr('搜索节点名或主机别名'),
+                    leading: Padding(
                       padding: EdgeInsets.only(left: 4),
                       child: PveIcon(
                         PveIconName.search,
@@ -159,7 +160,7 @@ class _NodeListPaneState extends State<NodeListPane> {
                     trailing: [
                       if (widget.filter.query.isNotEmpty)
                         IconButton(
-                          tooltip: '清除搜索',
+                          tooltip: tr('清除搜索'),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints.tightFor(
                             width: 28,
@@ -171,7 +172,7 @@ class _NodeListPaneState extends State<NodeListPane> {
                               widget.filter.copyWith(query: ''),
                             );
                           },
-                          icon: const PveIcon(
+                          icon: PveIcon(
                             PveIconName.x,
                             size: 16,
                             color: PveTheme.secondaryText,
@@ -234,7 +235,7 @@ class _NodeListPaneState extends State<NodeListPane> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                 child: Text(
-                  '显示 ${visible.length} / ${scoped.length} 个节点',
+                  tr('显示 ${visible.length} / ${scoped.length} 个节点'),
                   textAlign: TextAlign.center,
                   style: inventoryText(11, color: PveTheme.secondaryText),
                 ),
@@ -293,7 +294,7 @@ class _NodeRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: selected ? PveTheme.primarySoft : Colors.white,
+    color: selected ? PveTheme.selected : PveTheme.card,
     child: InkWell(
       onTap: onTap,
       child: Padding(
@@ -335,9 +336,11 @@ class _NodeRow extends StatelessWidget {
                                   vertical: 2,
                                 ),
                                 child: Text(
-                                  node.guestCount == 0
-                                      ? '空闲 · 0 台'
-                                      : '${node.guestCount} 台${node.hasContainers ? '虚拟机 / 容器' : '虚拟机'}',
+                                  tr(
+                                    node.guestCount == 0
+                                        ? '空闲 · 0 台'
+                                        : '${node.guestCount} 台${node.hasContainers ? '虚拟机 / 容器' : '虚拟机'}',
+                                  ),
                                   style: inventoryText(
                                     11,
                                     color: PveTheme.primaryBlue,
@@ -349,10 +352,15 @@ class _NodeRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        [
-                          if (node.hasAlias) node.name,
-                          _uptimeText(node.uptime),
-                        ].where((s) => s.isNotEmpty).join(' · '),
+                        tr(
+                          [
+                            if (node.hasAlias) node.name,
+                            if (node.status == NodeStatus.offline)
+                              '点击查看 WOL 唤醒'
+                            else
+                              _uptimeText(node.uptime),
+                          ].where((s) => s.isNotEmpty).join(' · '),
+                        ),
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: inventoryText(11, color: PveTheme.secondaryText),

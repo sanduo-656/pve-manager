@@ -1,39 +1,77 @@
 import 'package:flutter/material.dart';
 
 abstract final class PveTheme {
-  // Slate Glass & Precision Indigo tokens (WCAG AA verified in OpenPencil)
-  static const fieldFill = Color(0xFFF8FAFC);
-  static const formBorder = Color(0xFFC7D2FE);
-  static const dangerBorder = Color(0xFFFECACA);
-  static const cpuTrack = Color(0xFF4F63D8);
-  static const memoryTrack = Color(0xFF0D9488);
-  static const primaryBlue = Color(0xFF2F45C8);
-  static const primarySoft = Color(0xFFEEF1FF);
-  static const accentOrange = Color(0xFFF59E0B);
-  static const background = Color(0xFFF4F6FA);
-  static const cardBorder = Color(0xFFE4E9F2);
-  static const dividerColor = Color(0xFFEEF1F6);
-  static const subtleSurface = Color(0xFFEEF2F7);
-  static const textColor = Color(0xFF0F172A);
-  static const bodyText = Color(0xFF334155);
-  static const secondaryText = Color(0xFF526074);
-  static const hintText = Color(0xFF64748B);
-  static const heroStart = Color(0xFF131C33);
-  static const heroEnd = Color(0xFF233566);
-  static const onlineText = Color(0xFF047857);
-  static const onlineDot = Color(0xFF10B981);
-  static const onlineSoft = Color(0xFFECFDF5);
-  static const warnText = Color(0xFF92400E);
-  static const warnDot = Color(0xFFF59E0B);
-  static const warnSoft = Color(0xFFFFFBEB);
-  static const infoText = Color(0xFF1E3A8A);
-  static const infoDot = Color(0xFF3B5BFF);
-  static const infoSoft = Color(0xFFEEF1FF);
-  static const offlineText = Color(0xFF991B1B);
-  static const offlineDot = Color(0xFFEF4444);
-  static const offlineSoft = Color(0xFFFEF2F2);
-  static const tealAccent = Color(0xFF0F766E);
-  static const tealSoft = Color(0xFFECFEFF);
+  static bool dark = false;
+  static Color get card => dark ? const Color(0xff111a2e) : Colors.white;
+  static Color get solid => dark ? const Color(0xff3b52d4) : primaryBlue;
+  static Color get selected => dark ? const Color(0xff1a2752) : primarySoft;
+  static Color get darkButton => dark ? solid : textColor;
+  static Color get track => dark ? cardBorder : const Color(0xffe6ecf5);
+  static Color get caution => dark ? warnSoft : const Color(0xfffef3c7);
+  static Color get fieldFill =>
+      dark ? const Color(0xff16213A) : const Color(0xFFF8FAFC);
+  static Color get formBorder =>
+      dark ? const Color(0xff405692) : const Color(0xFFC7D2FE);
+  static Color get dangerBorder =>
+      dark ? const Color(0xff74313B) : const Color(0xFFFECACA);
+  static Color get cpuTrack =>
+      dark ? const Color(0xff8CA2FF) : const Color(0xFF4F63D8);
+  static Color get memoryTrack =>
+      dark ? const Color(0xff2DD4BF) : const Color(0xFF0D9488);
+  static Color get primaryBlue =>
+      dark ? const Color(0xff8CA2FF) : const Color(0xFF2F45C8);
+  static Color get primarySoft =>
+      dark ? const Color(0xff1D2B59) : const Color(0xFFEEF1FF);
+  static Color get accentOrange =>
+      dark ? const Color(0xffFCD34D) : const Color(0xFFF59E0B);
+  static Color get background =>
+      dark ? const Color(0xff0B1120) : const Color(0xFFF4F6FA);
+  static Color get cardBorder =>
+      dark ? const Color(0xff22304D) : const Color(0xFFE4E9F2);
+  static Color get dividerColor =>
+      dark ? const Color(0xff1C2942) : const Color(0xFFEEF1F6);
+  static Color get subtleSurface =>
+      dark ? const Color(0xff192540) : const Color(0xFFEEF2F7);
+  static Color get textColor =>
+      dark ? const Color(0xffF1F5F9) : const Color(0xFF0F172A);
+  static Color get bodyText =>
+      dark ? const Color(0xffCBD5E1) : const Color(0xFF334155);
+  static Color get secondaryText =>
+      dark ? const Color(0xffA8B6CC) : const Color(0xFF526074);
+  static Color get hintText =>
+      dark ? const Color(0xffA8B6CC) : const Color(0xFF64748B);
+  static Color get heroStart =>
+      dark ? const Color(0xff162347) : const Color(0xFF131C33);
+  static Color get heroEnd =>
+      dark ? const Color(0xff22356B) : const Color(0xFF233566);
+  static Color get onlineText =>
+      dark ? const Color(0xff6EE7B7) : const Color(0xFF047857);
+  static Color get onlineDot =>
+      dark ? const Color(0xff34D399) : const Color(0xFF10B981);
+  static Color get onlineSoft =>
+      dark ? const Color(0xff0D2F27) : const Color(0xFFECFDF5);
+  static Color get warnText =>
+      dark ? const Color(0xffFCD34D) : const Color(0xFF92400E);
+  static Color get warnDot =>
+      dark ? const Color(0xffFCD34D) : const Color(0xFFF59E0B);
+  static Color get warnSoft =>
+      dark ? const Color(0xff3B2F12) : const Color(0xFFFFFBEB);
+  static Color get infoText =>
+      dark ? const Color(0xff93C5FD) : const Color(0xFF1E3A8A);
+  static Color get infoDot =>
+      dark ? const Color(0xff8CA2FF) : const Color(0xFF3B5BFF);
+  static Color get infoSoft =>
+      dark ? const Color(0xff172850) : const Color(0xFFEEF1FF);
+  static Color get offlineText =>
+      dark ? const Color(0xffFCA5A5) : const Color(0xFF991B1B);
+  static Color get offlineDot =>
+      dark ? const Color(0xffF87171) : const Color(0xFFEF4444);
+  static Color get offlineSoft =>
+      dark ? const Color(0xff3B1519) : const Color(0xFFFEF2F2);
+  static Color get tealAccent =>
+      dark ? const Color(0xff2DD4BF) : const Color(0xFF0F766E);
+  static Color get tealSoft =>
+      dark ? const Color(0xff0D2F27) : const Color(0xFFECFEFF);
   static const fontFamily = 'Noto Sans SC';
 
   static const cardShadow = <BoxShadow>[
@@ -48,7 +86,7 @@ abstract final class PveTheme {
     double size,
     double lineHeight, {
     FontWeight weight = FontWeight.w400,
-    Color color = textColor,
+    Color? color,
     double letterSpacing = 0,
   }) => TextStyle(
     fontFamily: fontFamily,
@@ -56,28 +94,28 @@ abstract final class PveTheme {
     height: lineHeight / size,
     fontWeight: weight,
     letterSpacing: letterSpacing,
-    color: color,
+    color: color ?? textColor,
   );
 
   static ThemeData light() {
     final colors =
         ColorScheme.fromSeed(
           seedColor: primaryBlue,
-          brightness: Brightness.light,
+          brightness: dark ? Brightness.dark : Brightness.light,
         ).copyWith(
-          primary: primaryBlue,
+          primary: solid,
           onPrimary: Colors.white,
           primaryContainer: primarySoft,
           onPrimaryContainer: primaryBlue,
           secondary: tealAccent,
-          surface: Colors.white,
+          surface: card,
           onSurface: textColor,
           onSurfaceVariant: secondaryText,
-          surfaceContainerLowest: const Color(0xFFF8FAFC),
+          surfaceContainerLowest: card,
           surfaceContainerLow: subtleSurface,
-          surfaceContainer: const Color(0xFFE9EDF5),
-          surfaceContainerHigh: const Color(0xFFE2E8F0),
-          surfaceContainerHighest: const Color(0xFFCBD5E1),
+          surfaceContainer: subtleSurface,
+          surfaceContainerHigh: subtleSurface,
+          surfaceContainerHighest: subtleSurface,
           outline: const Color(0xFF94A3B8),
           outlineVariant: cardBorder,
           error: offlineText,
@@ -87,7 +125,7 @@ abstract final class PveTheme {
     );
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(11),
-      borderSide: const BorderSide(color: cardBorder),
+      borderSide: BorderSide(color: cardBorder),
     );
     return ThemeData(
       useMaterial3: true,
@@ -135,16 +173,16 @@ abstract final class PveTheme {
         ),
       ),
       cardTheme: CardThemeData(
-        color: Colors.white,
+        color: card,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: cardBorder),
+          side: BorderSide(color: cardBorder),
         ),
       ),
-      dividerTheme: const DividerThemeData(
+      dividerTheme: DividerThemeData(
         color: dividerColor,
         space: 1,
         thickness: 1,
@@ -152,7 +190,7 @@ abstract final class PveTheme {
       inputDecorationTheme: InputDecorationTheme(
         isDense: true,
         filled: true,
-        fillColor: const Color(0xFFF8FAFC),
+        fillColor: fieldFill,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 13,
           vertical: 13.5,
@@ -160,17 +198,17 @@ abstract final class PveTheme {
         border: border,
         enabledBorder: border,
         focusedBorder: border.copyWith(
-          borderSide: const BorderSide(color: primaryBlue, width: 1.5),
+          borderSide: BorderSide(color: primaryBlue, width: 1.5),
         ),
         hintStyle: text(13, 19, color: hintText),
         errorStyle: text(11, 16, color: colors.error),
       ),
       searchBarTheme: SearchBarThemeData(
-        backgroundColor: const WidgetStatePropertyAll(Colors.white),
+        backgroundColor: WidgetStatePropertyAll(card),
         elevation: const WidgetStatePropertyAll(0),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-        side: const WidgetStatePropertyAll(BorderSide(color: cardBorder)),
+        side: WidgetStatePropertyAll(BorderSide(color: cardBorder)),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
@@ -179,6 +217,8 @@ abstract final class PveTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          backgroundColor: solid,
+          foregroundColor: Colors.white,
           minimumSize: const Size(48, 50),
           padding: const EdgeInsets.symmetric(horizontal: 16),
           textStyle: text(14, 20, weight: FontWeight.w600),
@@ -191,9 +231,9 @@ abstract final class PveTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, 46),
-          backgroundColor: Colors.white,
+          backgroundColor: card,
           foregroundColor: bodyText,
-          side: const BorderSide(color: cardBorder),
+          side: BorderSide(color: cardBorder),
           textStyle: text(13, 19, weight: FontWeight.w600),
           shape: shape,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -209,17 +249,21 @@ abstract final class PveTheme {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: primaryBlue,
+        backgroundColor: solid,
         foregroundColor: Colors.white,
         elevation: 0,
         shape: shape,
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: card,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
-      snackBarTheme: const SnackBarThemeData(
+      bottomSheetTheme: BottomSheetThemeData(backgroundColor: card),
+      popupMenuTheme: PopupMenuThemeData(color: card),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: dark ? subtleSurface : null,
+        contentTextStyle: dark ? text(14, 20) : null,
         behavior: SnackBarBehavior.floating,
       ),
     );
