@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -31,6 +32,8 @@ class _Lab {
   int writes = 0;
   http.Response Function(int, http.Request)? protection;
   bool lxc = false;
+  bool secondContainer = false;
+  int guestCount = 2;
   int? monitoringDown;
   int memory = 100;
   final reads = <int>[];
@@ -104,9 +107,9 @@ class _Lab {
         ]);
       }
       return _json([
-        for (var i = 0; i < 2; i++)
+        for (var i = 0; i < guestCount; i++)
           {
-            'type': lxc ? 'lxc' : 'qemu',
+            'type': lxc || secondContainer && i == 1 ? 'lxc' : 'qemu',
             'maxcpu': 4,
             'maxdisk': 65536 * mib,
             'vmid': 100 + i,
@@ -419,8 +422,8 @@ void main() {
       }
       await capture('resources');
       expect(find.text('v0.7.0'), findsOneWidget);
-      expect(find.textContaining('+14'), findsNothing);
-      expect(find.textContaining('build 14'), findsNothing);
+      expect(find.textContaining('+15'), findsNothing);
+      expect(find.textContaining('build 15'), findsNothing);
       if (size.width != 320) {
         expect(find.text('pve1 · 2 台资源'), findsOneWidget);
       }

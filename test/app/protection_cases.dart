@@ -4,6 +4,7 @@ class _ProtectionLab extends _Lab {
   _ProtectionLab() {
     protection = handle;
   }
+  bool multi = false;
   final calls = <(int, http.Request)>[];
   bool failWrite = false, finished = false, denyLogs = false;
   int? firstError, agentError;
@@ -28,6 +29,21 @@ class _ProtectionLab extends _Lab {
               ]
             : {
                 'result': [
+                  if (multi) ...[
+                    {
+                      'name': 'docker0',
+                      'ip-addresses': [
+                        {'ip-address': '192.0.2.201'},
+                      ],
+                    },
+                    {
+                      'name': 'eth1',
+                      'ip-addresses': [
+                        {'ip-address': '2001:db8::12'},
+                        {'ip-address': 'fe80::1'},
+                      ],
+                    },
+                  ],
                   {
                     'ip-addresses': [
                       {'ip-address': '192.0.2.101'},
@@ -74,6 +90,14 @@ class _ProtectionLab extends _Lab {
     if (path.endsWith('/tasks')) {
       return _json([
         if (path.contains('/pve1/')) ...[
+          if (secondContainer)
+            {
+              'upid': 'UPID:pve1:reboot:',
+              'type': 'vzreboot',
+              'id': '101',
+              'starttime': 1798590001,
+              'status': 'OK',
+            },
           {
             'upid': 'UPID:pve1:snap:',
             'type': 'qmsnapshot',
@@ -144,6 +168,50 @@ void _protectionCases() {
       ['192.0.2.4'],
     );
   });
+  test('primary IPv4 before bridges and IPv6, link local excluded', () {
+    expect(
+      guestAddresses([
+        {'name': 'br-test', 'inet': '192.0.2.5', 'inet6': '2001:db8::9'},
+        {'name': 'veth0', 'inet': '192.0.2.6'},
+        {'name': 'eth0', 'inet': '192.0.2.1/24', 'inet6': 'fe80::1'},
+        {
+          'inet': InternetAddress.fromRawAddress(
+            Uint8List.fromList([169, 254, 1, 1]),
+          ).address,
+        },
+      ]),
+      ['192.0.2.1', '192.0.2.5', '192.0.2.6', '2001:db8::9'],
+    );
+    expect(
+      guestAddresses([
+        {'name': 'docker0', 'inet': '192.0.2.8'},
+      ]),
+      ['192.0.2.8'],
+    );
+  });
+  test(
+    'task targets prefer inventory over prefix and leave nodes unlabelled',
+    () async {
+      final (_, c, r) = await setup(lxc: true);
+      String target(String id, String action) => c.jobTarget(
+        RecentJob(
+          r.connectionId,
+          r.groupId,
+          r.nodeName,
+          r.hostLabel,
+          'UPID:test:',
+          action,
+          id,
+          0,
+          'OK',
+        ),
+      );
+      expect(target('100', 'qmreboot'), endsWith(' / CT 100'));
+      expect(target('102', 'vzreboot'), endsWith(' / CT 102'));
+      expect(target('103', 'qmstart'), endsWith(' / VM 103'));
+      expect(target('', 'stopall'), r.hostLabel);
+    },
+  );
   test('snapshot names enforce syntax and length', () {
     for (final bad in ['current', '0bad', 'a/b', 'a b', 'a' * 41, '', '快照']) {
       expect(validSnapshot(bad), isFalse);
@@ -304,6 +372,7 @@ void _protectionCases() {
   });
   for (final size in [
     const Size(390, 844),
+    const Size(1138, 640),
     const Size(1280, 800),
     const Size(320, 844),
   ]) {
@@ -325,12 +394,16 @@ void _protectionCases() {
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       }
       await tester.runAsync(loadRt2w7Fonts);
-      final lab = _ProtectionLab();
+      final lab = _ProtectionLab()
+        ..multi = true
+        ..secondContainer = true;
       await lab.init();
       final c = lab.controller;
-      c.selectResource(
-        c.resourceViewModels.firstWhere((r) => r.guestId == '100'),
-      );
+      if (!tablet) {
+        c.selectResource(
+          c.resourceViewModels.firstWhere((r) => r.guestId == '100'),
+        );
+      }
       final key = GlobalKey();
       await tester.pumpWidget(
         RepaintBoundary(
@@ -347,7 +420,9 @@ void _protectionCases() {
         final dir = Platform.environment['PVE_PHASE_SHOTS'];
         if (dir == null) return;
         final bytes = await captureRt2w7Png(tester, key);
-        final prefix = tablet
+        final prefix = size.width == 1138
+            ? 'pad-1138'
+            : tablet
             ? 'pad'
             : narrow
             ? '320'
@@ -366,6 +441,44 @@ void _protectionCases() {
 
       await shot(tablet ? 'overview' : 'detail');
       expect(find.text('192.0.2.101'), findsOneWidget);
+      expect(c.selectedResource?.guestId, '100');
+      if (tablet) {
+        final title = tester.getRect(find.byKey(const ValueKey('guest-title')));
+        for (final label in ['控制台', '关机', '重启']) {
+          final button = tester.getRect(find.text(label));
+          expect(button.left, greaterThan(title.right));
+          expect((button.center.dy - title.center.dy).abs(), lessThan(20));
+        }
+        expect(
+          tester.getBottomLeft(find.text('资源 ID')).dy,
+          lessThan(size.height),
+        );
+      }
+      expect(find.text('2001:db8::12'), findsNothing);
+      await tap(find.text('+2 个地址'));
+      expect(find.text('fe80::1'), findsNothing);
+      expect(find.text('192.0.2.201'), findsOneWidget);
+      expect(find.text('2001:db8::12'), findsOneWidget);
+      String? copied;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+        return null;
+      });
+      try {
+        await tap(
+          find
+              .descendant(
+                of: find.byType(AlertDialog),
+                matching: find.byTooltip('复制 IP'),
+              )
+              .last,
+        );
+        expect(copied, '2001:db8::12');
+      } finally {
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      }
+      await tap(find.text('关闭'));
       for (final i in [1, 2, 3]) {
         await tap(find.byKey(ValueKey('protection-$i')));
         await shot(['', 'snapshots', 'backups', 'tasks'][i]);
@@ -388,6 +501,12 @@ void _protectionCases() {
           expect(find.byType(AlertDialog), findsOneWidget);
           await tap(find.text('取消'));
         } else {
+          expect(find.text('主控主机 A (机房) · pve1 / VM 100'), findsWidgets);
+          await tap(find.text('全局任务'));
+          expect(find.text('主控主机 A (机房) · pve1 / CT 101'), findsOneWidget);
+          expect(find.text('主控主机 A (机房) · pve1 / VM 100'), findsNWidgets(3));
+          await shot('global-tasks');
+          await tap(find.byType(BackButton));
           await tap(find.text('失败 · 1'));
           expect(find.text('成功'), findsNothing);
           await tap(find.textContaining('查看日志'));
@@ -421,6 +540,18 @@ void _protectionCases() {
           lab.calls.where((e) => e.$2.url.path.endsWith('/status')),
           hasLength(count),
         );
+      }
+      if (tablet) {
+        c.selectResource(c.resourceViewModels.last);
+        lab.guestCount = 1;
+        await c.refreshAll();
+        await tester.pumpAndSettle();
+        expect(c.selectedResource?.guestId, '100');
+        lab.guestCount = 0;
+        await c.refreshAll();
+        await tester.pumpAndSettle();
+        expect(c.selectedResource, isNull);
+        expect(tester.takeException(), isNull);
       }
       await tester.pumpWidget(const SizedBox());
     });

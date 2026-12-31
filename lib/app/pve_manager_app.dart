@@ -401,6 +401,22 @@ class _ResourcesPage extends StatelessWidget {
     final hosts = controller.physicalHosts;
     final route = controller.routeFor(controller.resourceFilter.connectionId);
     final selected = controller.selectedResource;
+    if (selected == null &&
+        AdaptiveMasterDetail.isDualPane(context) &&
+        resources.any(controller.resourceFilter.matches)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted ||
+            controller.section != AppSection.resources ||
+            controller.selectedResource != null ||
+            !AdaptiveMasterDetail.isDualPane(context)) {
+          return;
+        }
+        final first = controller.resourceViewModels
+            .where(controller.resourceFilter.matches)
+            .firstOrNull;
+        if (first != null) controller.selectResource(first);
+      });
+    }
     return AdaptiveMasterDetail(
       showDetailOnCompact: selected != null,
       master: ResourceListPane(

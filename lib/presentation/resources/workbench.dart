@@ -314,7 +314,13 @@ class _WorkbenchState extends State<_Workbench> {
               spacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(r.name, style: inventoryText(18, weight: FontWeight.w700)),
+                Text(
+                  r.name,
+                  key: const ValueKey('guest-title'),
+                  maxLines: wide ? 1 : null,
+                  overflow: wide ? TextOverflow.ellipsis : null,
+                  style: inventoryText(18, weight: FontWeight.w700),
+                ),
                 ResourceStatusBadge(r.status),
               ],
             ),
@@ -384,7 +390,9 @@ class _WorkbenchState extends State<_Workbench> {
       ],
     );
     return LayoutBuilder(
-      builder: (_, box) => box.maxWidth >= 640
+      builder: (_, box) =>
+          box.maxWidth >= 560 &&
+              MediaQuery.textScalerOf(context).scale(14) <= 17
           ? Row(
               children: [
                 Expanded(child: title),
@@ -456,52 +464,86 @@ class _WorkbenchState extends State<_Workbench> {
     );
   }
 
+  Widget address(String ip, {bool label = false}) => Row(
+    children: [
+      if (label) note('IP 地址'),
+      Expanded(
+        child: Text(
+          ip,
+          textAlign: TextAlign.right,
+          style: inventoryText(13, weight: FontWeight.w600),
+        ),
+      ),
+      IconButton(
+        tooltip: '复制 IP',
+        visualDensity: VisualDensity.compact,
+        onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: ip));
+          toast('已复制');
+        },
+        icon: const Icon(
+          Icons.copy_rounded,
+          size: 17,
+          color: PveTheme.primaryBlue,
+        ),
+      ),
+    ],
+  );
+  void showAddresses() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('IP 地址'),
+        content: stack([for (final ip in ips) address(ip)]),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget configuration() {
     Widget field(String label, String value) =>
         InventoryMetadataRow(label: label, value: value);
-    return card([
-      heading(wide ? '配置与网络' : '基本信息'),
-      if (ips.isEmpty) field('IP 地址', '暂无 IP'),
-      for (final (i, ip) in ips.indexed)
-        Row(
-          children: [
-            if (i == 0) note('IP 地址'),
-            Expanded(
-              child: Text(
-                ip,
-                textAlign: TextAlign.right,
-                style: inventoryText(13, weight: FontWeight.w600),
+    return InventorySurface(
+      padding: const EdgeInsets.all(14),
+      child: stack([
+        heading(wide ? '配置与网络' : '基本信息'),
+        if (ips.isEmpty) field('IP 地址', '暂无 IP'),
+        if (ips.isNotEmpty) address(ips.first, label: true),
+        if (ips.length > 1)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: const Size(48, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
               ),
+              onPressed: showAddresses,
+              child: Text('+${ips.length - 1} 个地址'),
             ),
-            IconButton(
-              tooltip: '复制 IP',
-              visualDensity: VisualDensity.compact,
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: ip));
-                toast('已复制');
-              },
-              icon: const Icon(
-                Icons.copy_rounded,
-                size: 17,
-                color: PveTheme.primaryBlue,
-              ),
-            ),
-          ],
+          ),
+        field('CPU 核数', (r.cores ?? 0) > 0 ? '${r.cores} 核' : '—'),
+        field(
+          '内存总量',
+          (r.memoryTotalBytes ?? 0) > 0
+              ? formatMemoryCapacity(r.memoryTotalBytes!)
+              : '—',
         ),
-      field('CPU 核数', (r.cores ?? 0) > 0 ? '${r.cores} 核' : '—'),
-      field(
-        '内存总量',
-        (r.memoryTotalBytes ?? 0) > 0
-            ? formatMemoryCapacity(r.memoryTotalBytes!)
-            : '—',
-      ),
-      field(
-        '磁盘容量',
-        (r.diskBytes ?? 0) > 0 ? formatMemoryCapacity(r.diskBytes!) : '—',
-      ),
-      field('所在物理机', r.hostLabel),
-      field('资源 ID', r.guestId),
-    ]);
+        field(
+          '磁盘容量',
+          (r.diskBytes ?? 0) > 0 ? formatMemoryCapacity(r.diskBytes!) : '—',
+        ),
+        field('所在物理机', r.hostLabel),
+        field('资源 ID', r.guestId),
+      ], gap: wide ? 5 : 7),
+    );
   }
 
   Widget activity() {
@@ -795,8 +837,7 @@ class _WorkbenchState extends State<_Workbench> {
             ),
           ],
         ),
-        if (!summary)
-          note('${j.host}${j.guest.isEmpty ? '' : ' / VM ${j.guest}'}'),
+        if (!summary) note(c.jobTarget(j)),
         note(time(j.started)),
         if (j.running) const LinearProgressIndicator(),
         if (j.failed)

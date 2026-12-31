@@ -21,29 +21,37 @@ bool validSnapshot(String name) =>
     name != 'current';
 
 List<String> guestAddresses(Object? data) {
-  final result = <String>{};
-  void add(Object? raw) {
-    final ip = '$raw'.split('/').first;
-    final parsed = InternetAddress.tryParse(ip);
-    if (parsed != null &&
-        !parsed.isLoopback &&
-        !parsed.isMulticast &&
-        ip != '0.0.0.0' &&
-        ip != '::' &&
-        !ip.startsWith('127.')) {
-      result.add(ip);
-    }
-  }
-
+  final primary = <String>{}, bridges = <String>{}, ipv6 = <String>{};
+  final virtual = RegExp(r'^(docker|br-|veth)', caseSensitive: false);
   for (final row in _rows(data is Map ? data['result'] : data)) {
     if (row['name'] == 'lo') continue;
-    add(row['inet']);
-    add(row['inet6']);
-    for (final address in _rows(row['ip-addresses'])) {
-      add(address['ip-address']);
+    final bridge = virtual.hasMatch(row['name']?.toString() ?? '');
+    for (final raw in [
+      row['inet'],
+      row['inet6'],
+      for (final entry in _rows(row['ip-addresses'])) entry['ip-address'],
+    ]) {
+      if (raw is! String) continue;
+      final ip = raw.split('/').first.trim();
+      final parsed = InternetAddress.tryParse(ip);
+      if (parsed == null ||
+          parsed.isLoopback ||
+          parsed.isLinkLocal ||
+          parsed.isMulticast ||
+          parsed.rawAddress.every((b) => b == 0)) {
+        continue;
+      }
+      if (parsed.type == InternetAddressType.IPv6) {
+        ipv6.add(ip);
+      } else if (bridge ||
+          (parsed.rawAddress[0] == 172 && parsed.rawAddress[1] == 17)) {
+        bridges.add(ip);
+      } else {
+        primary.add(ip);
+      }
     }
   }
-  return result.toList();
+  return {...primary, ...bridges, ...ipv6}.toList();
 }
 
 class RecentJob {
@@ -94,6 +102,19 @@ class RecentJob {
 }
 
 extension Protection on AppController {
+  String jobTarget(RecentJob job) {
+    if (job.guest.isEmpty) return job.host;
+    final vmid = int.tryParse(job.guest);
+    final kind = _resources[job.connection]
+        ?.where((r) => r.node == job.node && r.vmId == vmid)
+        .firstOrNull
+        ?.type;
+    final container = kind == null
+        ? job.action.startsWith('vz')
+        : kind == PveResourceType.lxc;
+    return '${job.host} / ${container ? 'CT' : 'VM'} ${job.guest}';
+  }
+
   Future<T> _readNode<T>(
     String id,
     Future<T> Function(PveApiClient, PveSession) read,

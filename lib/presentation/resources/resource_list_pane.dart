@@ -81,30 +81,8 @@ class _ResourceListPaneState extends State<ResourceListPane> {
     super.dispose();
   }
 
-  List<ResourceViewModel> get _visibleResources {
-    final query = widget.filter.query.trim().toLowerCase();
-    return widget.resources
-        .where((resource) {
-          if (widget.filter.kind != null &&
-              resource.kind != widget.filter.kind) {
-            return false;
-          }
-          if (widget.filter.status != null &&
-              resource.status != widget.filter.status) {
-            return false;
-          }
-          if (widget.filter.connectionId != null &&
-              resource.groupId != widget.filter.connectionId) {
-            return false;
-          }
-          if (query.isEmpty) return true;
-          return resource.name.toLowerCase().contains(query) ||
-              resource.guestId.toLowerCase().contains(query) ||
-              resource.nodeName.toLowerCase().contains(query) ||
-              resource.connectionName.toLowerCase().contains(query);
-        })
-        .toList(growable: false);
-  }
+  List<ResourceViewModel> get _visibleResources =>
+      widget.resources.where(widget.filter.matches).toList(growable: false);
 
   @override
   Widget build(BuildContext context) {

@@ -194,6 +194,22 @@ class ResourceFilterViewModel {
   final ResourceStatus? status;
   final String? connectionId;
 
+  bool matches(ResourceViewModel resource) {
+    if (kind != null && resource.kind != kind ||
+        status != null && resource.status != status ||
+        connectionId != null && resource.groupId != connectionId) {
+      return false;
+    }
+    final search = query.trim().toLowerCase();
+    return search.isEmpty ||
+        [
+          resource.name,
+          resource.guestId,
+          resource.nodeName,
+          resource.connectionName,
+        ].any((s) => s.toLowerCase().contains(search));
+  }
+
   ResourceFilterViewModel copyWith({
     String? query,
     ResourceKind? kind,
