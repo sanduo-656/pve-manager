@@ -386,20 +386,12 @@ class _ResourcesPage extends StatelessWidget {
     final hosts = controller.physicalHosts;
     final route = controller.routeFor(controller.resourceFilter.connectionId);
     final selected = controller.selectedResource;
-    if (selected == null &&
-        AdaptiveMasterDetail.isDualPane(context) &&
-        resources.any(controller.resourceFilter.matches)) {
+    if (AdaptiveMasterDetail.isDualPane(context) && resources.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!context.mounted ||
-            controller.section != AppSection.resources ||
-            controller.selectedResource != null ||
-            !AdaptiveMasterDetail.isDualPane(context)) {
-          return;
+        if (context.mounted && controller.section == AppSection.resources &&
+            AdaptiveMasterDetail.isDualPane(context)) {
+          controller.selectFirstVisible();
         }
-        final first = controller.resourceViewModels
-            .where(controller.resourceFilter.matches)
-            .firstOrNull;
-        if (first != null) controller.selectResource(first);
       });
     }
     return AdaptiveMasterDetail(

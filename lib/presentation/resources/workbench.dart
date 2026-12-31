@@ -68,6 +68,10 @@ class _WorkbenchState extends State<_Workbench> {
   @override
   void dispose() {
     timer?.cancel();
+    debounce?.cancel();
+    for (final p in periods) {
+      p.dispose();
+    }
     name.dispose();
     description.dispose();
     super.dispose();
@@ -131,6 +135,7 @@ class _WorkbenchState extends State<_Workbench> {
   Future<void> loadJobs() async {
     try {
       await c.loadJobs(widget.resource);
+      jobsReady = true;
       jobError = null;
     } on Object {
       jobError = '部分节点任务不可用，请检查审计权限或连接';
@@ -141,6 +146,7 @@ class _WorkbenchState extends State<_Workbench> {
   Future<void> loadSnapshots() async {
     try {
       snaps = await c.snapshots(r);
+      snapshotsReady = true;
       snapError = null;
     } on Object {
       snapError = '无法读取快照，请检查权限或连接';
@@ -149,11 +155,10 @@ class _WorkbenchState extends State<_Workbench> {
   }
 
   Future<void> loadBackups() async {
+    final id = ++loadRevision;
     try {
       final available = await c.backupStores(r);
-      if (!mounted) return;
-      stores = available;
-      if (!stores.contains(storage)) storage = stores.firstOrNull;
+      if (!mounted || id != loadRevision) return;
       var denied = false;
       final lists = await Future.wait(
         available.map((s) async {
@@ -165,6 +170,9 @@ class _WorkbenchState extends State<_Workbench> {
           }
         }),
       );
+      if (!mounted || id != loadRevision) return;
+      stores = available;
+      if (!stores.contains(storage)) storage = stores.firstOrNull;
       copies = lists.expand((v) => v).toList()
         ..sort((a, b) => epoch(b['ctime']).compareTo(epoch(a['ctime'])));
       backupError = denied
@@ -173,6 +181,7 @@ class _WorkbenchState extends State<_Workbench> {
           ? '没有可用的备份存储，请检查存储内容和权限'
           : null;
     } on Object catch (e) {
+      if (!mounted || id != loadRevision) return;
       stores = [];
       storage = null;
       copies = [];
@@ -180,6 +189,8 @@ class _WorkbenchState extends State<_Workbench> {
           ? '无权查看备份存储，请申请存储审计权限'
           : '无法读取备份存储，请检查连接';
     }
+    backupsReady = true;
+    refreshPreview();
     changed();
   }
 
@@ -229,7 +240,10 @@ class _WorkbenchState extends State<_Workbench> {
             ),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: warning!.contains('丢失') || title.contains('删除')
+                backgroundColor:
+                    warning!.contains('不可撤销') ||
+                        warning.contains('丢失') ||
+                        title.contains('删除')
                     ? Colors.red.shade800
                     : null,
               ),
@@ -246,6 +260,12 @@ class _WorkbenchState extends State<_Workbench> {
       await run();
       if (!mounted) return;
       changed();
+      if (tab == 2) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final form = backupAnchor.currentContext;
+          if (form != null) Scrollable.ensureVisible(form);
+        });
+      }
       toast('请求已提交，请查看最近任务');
       await reload();
     } on FormatException catch (e) {
@@ -414,15 +434,15 @@ class _WorkbenchState extends State<_Workbench> {
     final labels = [
       '概览',
       '快照 · ${snapError == null ? snaps.length : '—'}',
-      '备份',
+      count == '查看' ? '备份' : '备份 · ${copies.length}',
       '任务 · ${jobs.length}',
     ];
     if (!wide) {
       final subtitles = [
         '',
-        snapError == null ? '${snaps.length} 个' : '暂不可用',
-        copies.isEmpty ? '暂无备份' : shortTime(copies.first['ctime']),
-        '最近记录',
+        snapshotsReady && snapError == null ? '${snaps.length} 个' : '查看',
+        count,
+        jobsReady && jobError == null ? '${jobs.length} 条' : '查看',
       ];
       return IntrinsicHeight(
         child: Row(
@@ -436,7 +456,10 @@ class _WorkbenchState extends State<_Workbench> {
                   color: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
-                    side: const BorderSide(color: PveTheme.cardBorder),
+                    side: BorderSide(
+                      color: i == 2 ? PveTheme.formBorder : PveTheme.cardBorder,
+                      width: i == 2 ? 1.4 : 1,
+                    ),
                   ),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(14),
@@ -475,7 +498,9 @@ class _WorkbenchState extends State<_Workbench> {
                             textAlign: TextAlign.center,
                             style: inventoryText(
                               11,
-                              color: PveTheme.secondaryText,
+                              color: i == 2
+                                  ? PveTheme.tealAccent
+                                  : PveTheme.secondaryText,
                             ),
                           ),
                         ],
@@ -738,7 +763,7 @@ class _WorkbenchState extends State<_Workbench> {
           backupError ??
               (backup == null
                   ? '暂无备份'
-                  : '${formatBytes(epoch(backup['size']))} · ${backup['storage']}'),
+                  : '${formatBytes(epoch(backup['size']))} · 共 $count · ${backup['storage']}'),
           Text('立即备份', style: inventoryText(11, color: PveTheme.tealAccent)),
         ),
         if (job != null)
@@ -804,13 +829,13 @@ class _WorkbenchState extends State<_Workbench> {
       color: Colors.white,
       borderRadius: BorderRadius.circular(16),
       border: Border.all(
-        color: wide ? PveTheme.formBorder : PveTheme.cardBorder,
-        width: wide ? 1.2 : 1,
+        color: wide || tab == 2 ? PveTheme.formBorder : PveTheme.cardBorder,
+        width: wide || tab == 2 ? 1.2 : 1,
       ),
     ),
     child: stack([
       ...items,
-      if (wide)
+      if (wide || tab == 2)
         Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
@@ -819,28 +844,35 @@ class _WorkbenchState extends State<_Workbench> {
           ),
           child: note(tip),
         ),
-    ], gap: 13),
+    ], gap: tab == 2 ? 9 : 13),
   );
 
-  Widget input(String label, String hint, TextEditingController controller) =>
-      DeskField(
-        label,
-        TextField(
-          controller: controller,
-          style: inventoryText(13),
-          decoration: InputDecoration(
-            isCollapsed: true,
-            filled: false,
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            disabledBorder: InputBorder.none,
-            contentPadding: EdgeInsets.zero,
-            hintText: hint,
-            hintStyle: inventoryText(12, color: PveTheme.secondaryText),
-          ),
-        ),
-      );
+  Widget input(
+    String label,
+    String hint,
+    TextEditingController controller, {
+    bool number = false,
+  }) => DeskField(
+    label,
+    TextField(
+      controller: controller,
+      keyboardType: number ? TextInputType.number : null,
+      inputFormatters: number ? [FilteringTextInputFormatter.digitsOnly] : null,
+      onChanged: number ? (_) => setState(refreshPreview) : null,
+      style: inventoryText(13),
+      decoration: InputDecoration(
+        isCollapsed: true,
+        filled: false,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+        contentPadding: EdgeInsets.zero,
+        hintText: hint,
+        hintStyle: inventoryText(12, color: PveTheme.secondaryText),
+      ),
+    ),
+  );
   Future<void> createSnapshot() => submit(() async {
     await c.snapshotAction(
       r,
@@ -1023,15 +1055,17 @@ class _WorkbenchState extends State<_Workbench> {
     String? selected,
     ValueChanged<String> change,
   ) {
-    String display(String value) => label == '备份模式'
-        ? switch (value) {
-            'snapshot' => '快照',
-            'suspend' => '暂停',
-            _ => '停机',
-          }
-        : value == '0'
-        ? '不压缩'
-        : value;
+    String display(String value) {
+      if (label != '备份模式 / 压缩') return value;
+      final parts = value.split('/');
+      final action = switch (parts.first) {
+        'snapshot' => '快照（不停机）',
+        'suspend' => '暂停',
+        _ => '停机',
+      };
+      return '$action · ${parts.last == '0' ? '不压缩' : parts.last}';
+    }
+
     return DeskField(
       label,
       DropdownButtonHideUnderline(
@@ -1056,50 +1090,269 @@ class _WorkbenchState extends State<_Workbench> {
                 },
         ),
       ),
-      badge: label == '备份模式' && mode == 'snapshot'
-          ? const DeskBadge('快照（不停机）', good: true)
+      badge: label == '备份模式 / 压缩' && mode == 'snapshot'
+          ? DeskBadge(
+              '快照 · ${compression == '0' ? '不压缩' : compression}',
+              good: true,
+            )
           : null,
     );
   }
 
-  Widget backupForm() => stack([
-    for (final j in jobs.where((j) => j.action == 'vzdump' && j.running))
-      jobCard(j, summary: true),
-    formCard([
-      heading(wide ? '立即备份' : '手动立即备份'),
-      if (stores.isNotEmpty) field('目标存储', stores, storage, (v) => storage = v),
-      field('备份模式', ['snapshot', 'suspend', 'stop'], mode, (v) => mode = v),
-      field('压缩方式', ['zstd', 'gzip', '0'], compression, (v) => compression = v),
-      DeskButton.submit(
-        '立即备份',
-        Icons.inventory_2_outlined,
-        busy ||
-                storage == null ||
-                jobs.any((j) => j.action == 'vzdump' && j.running)
-            ? null
-            : () {
-                final destination = storage!;
-                submit(
-                  () => c.backupNow(
-                    r,
-                    destination,
-                    mode: mode,
-                    compress: compression,
-                  ),
-                  title: '确认立即备份？',
-                  warning:
-                      '目标存储 $destination · $mode · $compression\n${mode == 'snapshot'
-                          ? '备份可能增加磁盘负载。'
-                          : mode == 'suspend'
-                          ? '将暂停客户机，服务可能中断。'
-                          : '将关闭客户机，造成停机中断。'}',
-                );
-              },
-      ),
-    ], '备份会增加磁盘负载，提交前请确认目标存储。'),
+  bool rotating = false,
+      more = false,
+      loadingPreview = false,
+      backupsReady = false,
+      jobsReady = false,
+      snapshotsReady = false;
+  int last = 3, revision = 0, loadRevision = 0;
+  final periods = List.generate(3, (_) => TextEditingController());
+  Map<String, bool>? marks;
+  Timer? debounce;
+  String get count =>
+      backupsReady && backupError == null ? '${copies.length} 份' : '查看';
+  BackupRetention? get policy {
+    if (!rotating) return null;
+    final ns = periods
+        .map((p) => p.text.isEmpty ? 0 : int.tryParse(p.text) ?? -1)
+        .toList();
+    if (ns.any((n) => n < 0)) return null;
+    return BackupRetention(last, daily: ns[0], weekly: ns[1], monthly: ns[2]);
+  }
 
-    if (jobError != null) note(jobError!),
-  ]);
+  void refreshPreview() {
+    debounce?.cancel();
+    final generation = ++revision;
+    marks = null;
+    final destination = storage, rule = policy;
+    loadingPreview = false;
+    if (destination == null || rule == null) return;
+    loadingPreview = true;
+    debounce = Timer(const Duration(milliseconds: 250), () async {
+      Map<String, bool>? result;
+      try {
+        result = await c.previewRetention(r, destination, rule);
+        final ids = copies
+            .where((e) => e['storage'] == destination)
+            .map((e) => e['volid'])
+            .toSet();
+        if (backupError != null ||
+            result.length != ids.length ||
+            !ids.containsAll(result.keys)) {
+          result = null;
+        }
+      } on Object {
+        result = null;
+      }
+      if (!mounted || generation != revision) return;
+      setState(() {
+        marks = result;
+        loadingPreview = false;
+      });
+    });
+  }
+
+  bool? mark(PveRow row) =>
+      row['storage'] == storage ? (marks?[row['volid']]) : null;
+  String get previewText {
+    if (policy == null) return '请填写有效的非负整数';
+    if (loadingPreview) return '正在向 PVE 请求只读试算…';
+    if (marks == null) return '当前服务端不支持试算预览，将按所选规则在本次备份完成后轮转。';
+    final removed = copies.where((e) => mark(e) == true).toList();
+    final space = removed.every((e) => e['size'] != null)
+        ? '可释放约 ${totalSize(removed)}'
+        : '释放空间未知';
+    return '预览：保留 ${marks!.length - removed.length} 份，清理 ${removed.length} 份 · $space\n仅预览未删除，仅计现有备份，新增后可能变化。';
+  }
+
+  String totalSize(List<PveRow> rows) =>
+      formatBytes(rows.fold<int>(0, (sum, e) => sum + epoch(e['size'])));
+  static const amber = Color(0xff92400e);
+  Widget previewBox() => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+    decoration: BoxDecoration(
+      color: const Color(0xfffef3c7),
+      borderRadius: BorderRadius.circular(9),
+    ),
+    child: Text(previewText, style: inventoryText(11, color: amber)),
+  );
+  Widget retentionControls() {
+    Widget step(int d) => DeskButton(
+      d < 0 ? '−' : '+',
+      busy || last + d < 1 || last + d > 30
+          ? null
+          : () => setState(() {
+              last += d;
+              refreshPreview();
+            }),
+      height: 28,
+      px: 8,
+      radius: 7,
+      size: 15,
+    );
+    final counter = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        step(-1),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Text(
+            '$last 份',
+            style: inventoryText(13, weight: FontWeight.w700),
+          ),
+        ),
+        step(1),
+      ],
+    );
+    return stack([
+      const Divider(height: 1, color: PveTheme.dividerColor),
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        children: [
+          Text(
+            '备份留存（PVE 内置）',
+            style: inventoryText(13, weight: FontWeight.w700),
+          ),
+          note('默认不清理'),
+        ],
+      ),
+      Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: PveTheme.subtleSurface,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            for (final v in [false, true])
+              Expanded(
+                child: DeskButton(
+                  v ? '按份数保留' : '全部保留',
+                  busy
+                      ? null
+                      : () => setState(() {
+                          rotating = v;
+                          refreshPreview();
+                        }),
+                  tone: v == rotating ? ActionTone.plain : ActionTone.muted,
+                  height: 30,
+                  px: 2,
+                  size: 12,
+                  radius: 8,
+                ),
+              ),
+          ],
+        ),
+      ),
+      if (rotating) ...[
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: PveTheme.fieldFill,
+            border: Border.all(color: PveTheme.cardBorder),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [note('只保留最近'), counter],
+          ),
+        ),
+        InkWell(
+          onTap: () => setState(() => more = !more),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '更多规则（每日 / 每周 / 每月）',
+                  style: inventoryText(11, color: PveTheme.primaryBlue),
+                ),
+              ),
+              Icon(
+                more ? Icons.expand_less : Icons.chevron_right,
+                size: 16,
+                color: PveTheme.primaryBlue,
+              ),
+            ],
+          ),
+        ),
+        if (more)
+          for (final (i, p) in periods.indexed)
+            input(['每日', '每周', '每月'][i], '0', p, number: true),
+        previewBox(),
+      ],
+    ], gap: 8);
+  }
+
+  final backupAnchor = GlobalKey();
+  Widget backupForm() => KeyedSubtree(
+    key: backupAnchor,
+    child: stack([
+      for (final j in jobs.where((j) => j.action == 'vzdump' && j.running))
+        jobCard(j, summary: true),
+      formCard([
+        heading(wide ? '立即备份' : '手动立即备份'),
+        if (stores.isNotEmpty)
+          field('目标存储', stores, storage, (v) {
+            storage = v;
+            refreshPreview();
+          }),
+        field(
+          '备份模式 / 压缩',
+          [
+            for (final m in ['snapshot', 'suspend', 'stop'])
+              for (final z in ['zstd', 'gzip', '0']) '$m/$z',
+          ],
+          '$mode/$compression',
+          (v) {
+            mode = v.split('/').first;
+            compression = v.split('/').last;
+          },
+        ),
+        retentionControls(),
+        DeskButton.submit(
+          rotating ? '立即备份并应用留存' : '立即备份',
+          Icons.inventory_2_outlined,
+          busy ||
+                  loadingPreview ||
+                  rotating && policy == null ||
+                  storage == null ||
+                  jobs.any((j) => j.action == 'vzdump' && j.running)
+              ? null
+              : () {
+                  final destination = storage!, rule = policy;
+                  final existing = copies
+                      .where((row) => row['storage'] == destination)
+                      .length;
+                  final details = rule == null
+                      ? (backupError == null
+                            ? '全部保留（现有 $existing 份），清理 0 份。'
+                            : '全部保留，不清理旧备份。')
+                      : '${rule.rule}\n$previewText\n旧备份清理不可撤销！';
+                  submit(
+                    () => c.backupNow(
+                      r,
+                      destination,
+                      mode: mode,
+                      compress: compression,
+                      retention: rule,
+                    ),
+                    title: rotating ? '确认备份并应用留存？' : '确认立即备份？',
+                    warning:
+                        '$details\n'
+                        '目标存储 $destination · $mode · $compression\n${mode == 'snapshot'
+                            ? '备份可能增加磁盘负载。'
+                            : mode == 'suspend'
+                            ? '将暂停客户机，服务可能中断。'
+                            : '将关闭客户机，造成停机中断。'}',
+                  );
+                },
+        ),
+      ], '仅影响本次手动备份，不会改动后台定时备份计划或存储全局策略。'),
+
+      if (jobError != null) note(jobError!),
+    ]),
+  );
   Widget backupSummary() {
     final latest = copies.firstOrNull;
     return Container(
@@ -1110,22 +1363,63 @@ class _WorkbenchState extends State<_Workbench> {
           colors: [PveTheme.heroStart, PveTheme.heroEnd],
         ),
       ),
-      child: stack([
-        Text('上次备份', style: inventoryText(12, color: Colors.white70)),
-        Text(
-          latest == null ? '暂无备份' : shortTime(latest['ctime']),
-          style: inventoryText(
-            24,
-            color: Colors.white,
-            weight: FontWeight.w700,
-          ),
-        ),
-        if (latest != null)
-          Text(
-            '大小 ${formatBytes(epoch(latest['size']))} · 存储 ${latest['storage']} · ${latest['format'] ?? '—'}',
-            style: inventoryText(12, color: Colors.white70),
-          ),
-      ], gap: 6),
+      child: LayoutBuilder(
+        builder: (_, box) {
+          final details = stack([
+            Text('上次备份', style: inventoryText(12, color: Colors.white70)),
+            Text(
+              latest == null
+                  ? (backupError ?? '暂无备份')
+                  : shortTime(latest['ctime']),
+              style: inventoryText(
+                21,
+                color: Colors.white,
+                weight: FontWeight.w700,
+              ),
+            ),
+            if (latest != null)
+              Text(
+                "${formatBytes(epoch(latest['size']))} · ${latest['storage']} · ${latest['format'] ?? '—'}",
+                style: inventoryText(11, color: Colors.white70),
+              ),
+          ], gap: 3);
+          if (count == '查看') return details;
+          final stats = Container(
+            decoration: BoxDecoration(
+              color: Colors.black12,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              children: [
+                Text(
+                  count,
+                  style: inventoryText(
+                    20,
+                    color: Colors.white,
+                    weight: FontWeight.w700,
+                  ),
+                ),
+                if (copies.isNotEmpty)
+                  Text(
+                    copies.any((e) => e['size'] == null)
+                        ? '总量未知'
+                        : '共 ${totalSize(copies)}',
+                    style: inventoryText(11, color: const Color(0xff93c5fd)),
+                  ),
+              ],
+            ),
+          );
+          return large || box.maxWidth < 235
+              ? stack([details, stats])
+              : Row(
+                  children: [
+                    Expanded(child: details),
+                    stats,
+                  ],
+                );
+        },
+      ),
     );
   }
 
@@ -1140,9 +1434,13 @@ class _WorkbenchState extends State<_Workbench> {
         ),
         child: Wrap(
           alignment: WrapAlignment.spaceBetween,
-          children: [heading('历史备份（${copies.length}）'), note('只读查看')],
+          children: [
+            heading('历史备份（${copies.length}）'),
+            note(rotating ? '仅预览未删除' : '只读查看'),
+          ],
         ),
       ),
+      if (rotating) previewBox(),
       if (backupError != null || copies.isEmpty)
         Padding(
           padding: const EdgeInsets.all(14),
@@ -1150,35 +1448,63 @@ class _WorkbenchState extends State<_Workbench> {
         ),
       for (final row in copies) ...[
         const Divider(height: 1, color: PveTheme.dividerColor),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: stack([
-                  Text(
-                    shortTime(row['ctime']),
-                    style: inventoryText(13, weight: FontWeight.w500),
-                  ),
-                  note(
-                    [
-                      row['storage'],
-                      if (row['mode'] != null) row['mode'],
-                      row['format'] ?? '—',
-                    ].join(' · '),
-                  ),
-                  if (row['notes'] != null) note(safeTaskText(row['notes'])),
-                ], gap: 3),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                flex: 0,
-                child: Text(
-                  formatBytes(epoch(row['size'])),
-                  style: inventoryText(13, weight: FontWeight.w600),
+        Container(
+          color: mark(row) == true ? const Color(0xfffffbeb) : null,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: LayoutBuilder(
+            builder: (_, box) {
+              final details = stack([
+                Wrap(
+                  spacing: 7,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      shortTime(row['ctime']),
+                      style: inventoryText(
+                        13,
+                        color: mark(row) == true ? amber : PveTheme.textColor,
+                      ),
+                    ),
+                    if (mark(row) == false) const DeskBadge('保留', good: true),
+                    if (mark(row) == true)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xfffef3c7),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          '将被清理',
+                          style: inventoryText(10.5, color: amber),
+                        ),
+                      ),
+                  ],
                 ),
-              ),
-            ],
+                note(
+                  [
+                    row['storage'],
+                    if (row['mode'] != null) row['mode'],
+                    row['format'] ?? '—',
+                  ].join(' · '),
+                ),
+                if (row['notes'] != null) note(safeTaskText(row['notes'])),
+              ], gap: 3);
+              final size = Text(
+                formatBytes(epoch(row['size'])),
+                style: inventoryText(13, weight: FontWeight.w600),
+              );
+              return large || box.maxWidth < 205
+                  ? stack([details, size])
+                  : Row(
+                      children: [
+                        Expanded(child: details),
+                        size,
+                      ],
+                    );
+            },
           ),
         ),
       ],

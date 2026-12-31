@@ -37,6 +37,7 @@ class _Lab {
   int guestCount = 2;
   int? monitoringDown;
   int memory = 100;
+  Completer<void>? secondArrived;
   final reads = <int>[];
   final ports = <int>[];
   late AppController controller;
@@ -176,6 +177,13 @@ class _Lab {
           final i = int.parse(p.id);
           if (protection != null && request.url.path.contains('/nodes/')) {
             return protection!(i, request);
+          }
+          final gate = secondArrived;
+          if (gate != null &&
+              request.url.path.endsWith('/resources') &&
+              request.url.queryParameters['type'] != 'node') {
+            if (i == 1) await gate.future;
+            if (i == 2 && !gate.isCompleted) gate.complete();
           }
           if (ports.isEmpty) return respond(i, request.url);
           return HttpOverrides.runWithHttpOverrides(
@@ -423,8 +431,8 @@ void main() {
       }
       await capture('resources');
       expect(find.text('v0.7.0'), findsOneWidget);
-      expect(find.textContaining('+16'), findsNothing);
-      expect(find.textContaining('build 16'), findsNothing);
+      expect(find.textContaining('+17'), findsNothing);
+      expect(find.textContaining('build 17'), findsNothing);
       if (size.width != 320) {
         expect(find.text('pve1 · 2 台资源'), findsOneWidget);
       }

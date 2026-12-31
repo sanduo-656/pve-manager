@@ -4,7 +4,7 @@ class _ProtectionLab extends _Lab {
   _ProtectionLab() {
     protection = handle;
   }
-  bool multi = false;
+  bool multi = false, denyPreview = false;
   final calls = <(int, http.Request)>[];
   bool failWrite = false, finished = false, denyLogs = false;
   int? firstError, agentError;
@@ -82,12 +82,29 @@ class _ProtectionLab extends _Lab {
         {'storage': 'local', 'content': 'iso,backup'},
       ]);
     }
+    if (path.endsWith('/prunebackups')) {
+      if (denyPreview) return http.Response('{}', 403);
+      return _json([
+        for (final d in [0, 7, 14, 21])
+          {
+            'volid': 'local:backup/file$d',
+            'vmid': 100,
+            'mark': d == 0
+                ? 'protected'
+                : d == 21
+                ? 'remove'
+                : 'keep',
+          },
+      ]);
+    }
     if (path.endsWith('/content')) {
+      if (q['vmid'] == '101') return _json([]);
       return _json([
         if (multi)
-          for (final days in [7, 14])
+          for (final days in [7, 14, 21])
             {
               'vmid': 100,
+              'volid': 'local:backup/file$days',
               'ctime': 1798570800 - 86400 * days,
               'size': 8589934592,
               'format': 'vma',
@@ -96,6 +113,7 @@ class _ProtectionLab extends _Lab {
         for (final id in [101, 100])
           {
             'vmid': id,
+            'volid': 'local:backup/file0',
             'ctime': 1798570800,
             'size': 8589934592,
             'format': 'vma',
@@ -322,6 +340,62 @@ void _protectionCases() {
       expect(c.jobs(r), hasLength(3));
     });
   }
+  test('PVE preview, explicit retention and single submission', () async {
+    expect(formatBytes(351981), '343.7 KiB');
+    expect(() => BackupRetention(0), throwsFormatException);
+    expect(() => BackupRetention(31), throwsFormatException);
+    expect(BackupRetention(30).rule, 'keep-last=30');
+    final (lab, c, r) = await setup();
+    lab.firstError = 403;
+    final policy = BackupRetention(3, daily: 2, monthly: 1);
+    final marks = await c.previewRetention(r, 'local', policy);
+    expect(marks['local:backup/file0'], false);
+    expect(marks['local:backup/file21'], true);
+    expect(lab.calls.last.$1, 2);
+    expect(lab.calls.last.$2.url.queryParameters, {
+      'vmid': '100',
+      'type': 'qemu',
+      'prune-backups': 'keep-last=3,keep-daily=2,keep-monthly=1',
+    });
+    lab.failWrite = true;
+    await expectLater(
+      c.backupNow(r, 'local', retention: policy),
+      throwsA(anything),
+    );
+    expect(lab.submissions, 1);
+    expect(lab.calls.last.$2.bodyFields['prune-backups'], policy.rule);
+    expect(lab.calls.last.$2.bodyFields['remove'], '1');
+  });
+  test(
+    'wide selection is independent of connection completion order',
+    () async {
+      final lab = _Lab(standalone: true)..secondArrived = Completer<void>();
+      await lab.init();
+      final c = lab.controller;
+      addTearDown(c.dispose);
+      expect(lab.secondArrived!.isCompleted, isTrue);
+      c.selectFirstVisible();
+      expect(c.selectedResource?.groupId, c.physicalHosts.first.id);
+      expect(c.selectedResource?.guestId, '100');
+    },
+  );
+  test('automatic selection follows host order until manual choice', () async {
+    final (lab, c, r) = await setup();
+    lab.moved = true;
+    lab.guestCount = 1;
+    await c.refreshAll();
+    c.selectFirstVisible();
+    expect(c.selectedResource?.nodeName, 'pve2');
+    lab.guestCount = 2;
+    await c.refreshAll();
+    c.selectFirstVisible();
+    expect(c.selectedResource?.nodeName, 'pve1');
+    c.selectResource(
+      c.resourceViewModels.firstWhere((e) => e.nodeName == 'pve2'),
+    );
+    c.selectFirstVisible();
+    expect(c.selectedResource?.nodeName, 'pve2');
+  });
   test('storage selection, backup filtering and retention', () async {
     final (lab, c, r) = await setup();
     expect(await c.backupStores(r), ['local']);
@@ -338,6 +412,7 @@ void _protectionCases() {
       'mode': 'snapshot',
       'compress': 'zstd',
       'remove': '0',
+      'prune-backups': 'keep-all=1',
     });
     expect(c.jobs(r).single.running, isTrue);
   });
@@ -462,6 +537,8 @@ void _protectionCases() {
         await tester.pumpAndSettle();
       }
 
+      await tester.pumpAndSettle();
+      expect(find.text(tablet ? '备份 · 4' : '4 份'), findsOneWidget);
       await shot(tablet ? 'overview' : 'detail');
       if (!tablet) {
         for (final action in tester.widgetList<SquareAction>(
@@ -536,6 +613,20 @@ void _protectionCases() {
       await tap(find.text('关闭'));
       for (final i in [1, 2, 3]) {
         await tap(find.byKey(ValueKey('protection-$i')));
+        if (i == 2) {
+          expect(find.text('4 份'), findsOneWidget);
+          expect(find.text('共 32.0 GiB'), findsOneWidget);
+          await tap(find.text('按份数保留'));
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pumpAndSettle();
+          expect(find.text('保留'), findsNWidgets(3));
+          expect(find.text('将被清理'), findsOneWidget);
+          for (final view in tester.stateList<ScrollableState>(
+            find.byType(Scrollable),
+          )) {
+            if (view.position.axis == Axis.vertical) view.position.jumpTo(0);
+          }
+        }
         await shot(['', 'snapshots', 'backups', 'tasks'][i]);
         expect(find.byTooltip('返回'), tablet ? findsNothing : findsOneWidget);
         if (i == 1) {
@@ -572,7 +663,26 @@ void _protectionCases() {
             await tap(find.text('取消'));
           }
         } else if (i == 2) {
-          expect(find.byType(DeskField), findsNWidgets(3));
+          await tap(find.text('立即备份并应用留存'));
+          expect(find.textContaining('不可撤销'), findsOneWidget);
+          await tap(find.text('取消'));
+          await tap(find.text('更多规则（每日 / 每周 / 每月）'));
+          await tester.enterText(find.byType(TextField).last, '2');
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pumpAndSettle();
+          expect(
+            lab.calls.last.$2.url.queryParameters['prune-backups'],
+            'keep-last=3,keep-monthly=2',
+          );
+          await tap(find.text('更多规则（每日 / 每周 / 每月）'));
+          lab.denyPreview = true;
+          await tap(find.widgetWithText(DeskButton, '+'));
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('不支持试算'), findsWidgets);
+          expect(find.text('将被清理'), findsNothing);
+          await tap(find.text('全部保留'));
+          expect(find.byType(DeskField), findsNWidgets(2));
           checkFields();
           if (!narrow) {
             expect(
@@ -611,11 +721,23 @@ void _protectionCases() {
       }
       if (tablet) {
         await tap(find.byKey(const ValueKey('protection-2')));
-        await tap(find.widgetWithText(DeskButton, '立即备份'));
+        lab.denyPreview = false;
+        await tap(find.text('按份数保留'));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+        await tap(find.widgetWithText(DeskButton, '立即备份并应用留存'));
+        expect(lab.submissions, 0);
         await tester.tap(find.text('确认执行'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
         expect(lab.submissions, 1);
+        expect(
+          lab.calls
+              .singleWhere((e) => e.$2.method == 'POST')
+              .$2
+              .bodyFields['prune-backups'],
+          'keep-last=4,keep-monthly=2',
+        );
         expect(find.byType(LinearProgressIndicator), findsOneWidget);
         await tester.tap(find.byType(LinearProgressIndicator));
         await tester.pump();
@@ -636,6 +758,8 @@ void _protectionCases() {
       }
       if (tablet) {
         c.selectResource(c.resourceViewModels.last);
+        await tester.pumpAndSettle();
+        expect(find.text('备份 · 0'), findsOneWidget);
         lab.guestCount = 1;
         await c.refreshAll();
         await tester.pumpAndSettle();

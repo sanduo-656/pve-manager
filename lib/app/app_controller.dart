@@ -990,7 +990,24 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  bool _automaticResource = false;
+  void selectFirstVisible() {
+    if (selectedResource != null && !_automaticResource) return;
+    final visible = resourceViewModels.where(resourceFilter.matches).toList();
+    for (final host in physicalHosts) {
+      final first = visible.where((r) => r.groupId == host.id).firstOrNull;
+      if (first == null) continue;
+      if (first.id != _selectedResourceId) {
+        _automaticResource = true;
+        _selectedResourceId = first.id;
+        _notify();
+      }
+      return;
+    }
+  }
+
   void selectResource(ResourceViewModel? value) {
+    _automaticResource = false;
     _selectedResourceId = value?.id;
     _notify();
   }

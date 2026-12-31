@@ -950,6 +950,7 @@ String formatBytes(int bytes) {
   const mib = 1024 * 1024;
   if (bytes >= gib) return '${(bytes / gib).toStringAsFixed(1)} GiB';
   if (bytes >= mib) return '${(bytes / mib).toStringAsFixed(0)} MiB';
+  if (bytes >= 1024) return '${(bytes / 1024).toStringAsFixed(1)} KiB';
   return '$bytes B';
 }
 

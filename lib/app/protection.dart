@@ -1,5 +1,25 @@
 part of 'app_controller.dart';
 
+class BackupRetention {
+  BackupRetention(
+    this.last, {
+    this.daily = 0,
+    this.weekly = 0,
+    this.monthly = 0,
+  }) {
+    if (last < 1 || last > 30 || [daily, weekly, monthly].any((n) => n < 0)) {
+      throw const FormatException('留存份数无效');
+    }
+  }
+  final int last, daily, weekly, monthly;
+  String get rule => [
+    'keep-last=$last',
+    if (daily > 0) 'keep-daily=$daily',
+    if (weekly > 0) 'keep-weekly=$weekly',
+    if (monthly > 0) 'keep-monthly=$monthly',
+  ].join(',');
+}
+
 typedef PveRow = Map<String, dynamic>;
 List<PveRow> _rows(Object? data) =>
     data is List ? data.whereType<PveRow>().toList() : [];
@@ -232,11 +252,46 @@ extension Protection on AppController {
     );
   }
 
+  // Only GET the PVE dry run. The backup job itself handles any rotation.
+  Future<Map<String, bool>> previewRetention(
+    ResourceViewModel r,
+    String storage,
+    BackupRetention retention,
+  ) async {
+    final type = r.kind == ResourceKind.qemu ? 'qemu' : 'lxc';
+    final data = await _fetch(
+      r,
+      ['storage', storage, 'prunebackups'],
+      {'vmid': r.guestId, 'type': type, 'prune-backups': retention.rule},
+    );
+    if (data is! List) throw const FormatException('无法读取试算结果');
+    final marks = <String, bool>{};
+    for (final row in _rows(data)) {
+      final id = row['volid'];
+      if (id is! String ||
+          !id.startsWith('$storage:') ||
+          (row['vmid'] != null && '${row['vmid']}' != r.guestId) ||
+          (row['type'] != null && row['type'] != type)) {
+        continue;
+      }
+      if (const [
+        'keep',
+        'remove',
+        'protected',
+        'renamed',
+      ].contains(row['mark'])) {
+        marks[id] = row['mark'] == 'remove';
+      }
+    }
+    return marks;
+  }
+
   Future<void> backupNow(
     ResourceViewModel r,
     String storage, {
     String mode = 'snapshot',
     String compress = 'zstd',
+    BackupRetention? retention,
   }) {
     if (storage.isEmpty ||
         !['snapshot', 'suspend', 'stop'].contains(mode) ||
@@ -252,7 +307,8 @@ extension Protection on AppController {
         'vmid': r.guestId,
         'mode': mode,
         'compress': compress,
-        'remove': '0',
+        'remove': retention == null ? '0' : '1',
+        'prune-backups': retention?.rule ?? 'keep-all=1',
       },
     );
   }
