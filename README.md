@@ -1,45 +1,43 @@
-# PVE 管家
+# PVE 管家 · v0.7.0
 
-## 软件介绍
+## 软件简介与核心特色
 
-PVE 管家是一款简单、干净、没有多余杂项的 Proxmox VE Android 客户端，源码公开、免费使用，支持 Android 7.0 及以上版本，无需 Google 服务，自动适配手机和平板。
+PVE 管家是一款面向普通 Proxmox VE 玩家和家庭实验室用户的轻量 Android 客户端。用手机查看虚拟机和容器，在平板横屏双栏中切换资源、打开控制台或处理日常维护。
 
-| 功能 | 你可以做什么 |
+- **连接与安全**　默认不记密码，支持证书指纹固定和断线自动重连。缓存超过 45 秒会标明数据已陈旧。同一集群的多个入口自动去重，主机别名作为粗体主标题。读取失败可切换入口，写操作不会自动重放。
+- **资源与节点**　按主机、名称、VMID 或状态查找资源，查看 CPU、内存、磁盘和所在节点。多网卡地址默认折叠，点按即可复制 IP。
+- **快照与备份**　创建、回滚或删除快照，查看历史备份和「备份 · N」份数统计。手动备份默认全部保留，也可通过 PVE 内置的 `prune-backups` 指定留存规则。`prunebackups` 只读试算基于已有备份，新增备份后实际清理结果可能不同。规则仅用于本次手动备份，不改动定时计划或存储全局策略。
+- **最近任务**　在单个资源或全局按「全部 / 进行中 / 失败」筛选，跟踪进度，点开失败任务查看日志末尾。
+- **电源与迁移**　支持开机、正常关机和重启。「⋯ 更多」提供暂停、恢复、强制停止及集群内一键迁移。离线宿主机可通过局域网 WOL 网络唤醒。
+- **外观与语言**　可跟随系统、使用浅色或 Slate Dark 深色模式，支持简体中文 / English 即时切换。
+
+本工具不提供虚拟机创建与删除、磁盘扩容与直通、Ceph、防火墙或网桥配置。项目采用 [MIT 许可证](LICENSE)，是独立第三方项目，与 Proxmox Server Solutions GmbH 无隶属关系。
+
+## 下载安装与校验
+
+从 [GitHub Releases 下载 v0.7.0 正式发行版](https://github.com/sanduo-656/pve-manager/releases/latest)。选择一个 APK，并下载同一版本的校验文件。
+
+| 文件 | 适用场景 |
 | --- | --- |
-| 多主机管理 | 给主机起别名，按主机分组浏览资源，单独折叠或重连 |
-| 虚拟机与容器 | 启动、正常关机或重启，通过 noVNC 远程操作 QEMU 虚拟机，通过 xterm.js 访问 LXC 容器 |
-| 节点监控 | 查看 CPU、内存、网络和存储用量，切换时间范围查看历史趋势 |
-| 宿主机电源任务 | 跟踪关机或重启进度，查看来宾关闭和节点重连状态 |
-| 自动重连 | 短暂断网后自动重试。启用「记住密码」后，会话过期时可自动尝试重新登录一次 |
-| HTTPS 证书指纹固定 | 通过可信渠道核对并固定自签名证书的 SHA-256 指纹。指纹变化时暂停连接，需重新核对 |
+| PVE-Manager-v0.7.0-arm64-release.apk | ARM64 轻量包，推荐多数手机和平板 |
+| PVE-Manager-v0.7.0-release.apk | 通用包，包含 arm64-v8a、armeabi-v7a、x86_64，适合模拟器或不确定架构的设备 |
+| SHA256SUMS.txt | 两个 APK 的 SHA-256 校验值 |
 
-「记住密码」默认关闭。对宿主机执行关机或重启前，请核对目标主机并输入完整节点名确认。电源请求超时后不会自动重发，请先查看任务结果和节点状态。
+在下载目录用 PowerShell 运行 `Get-FileHash .\PVE-Manager-v0.7.0*-release.apk -Algorithm SHA256`，逐位比对校验文件中同名 APK 的哈希值。相符后再在 Android 上打开安装包。
 
-## 下载与安装
-
-[前往 GitHub Releases 下载 APK](https://github.com/sanduo-656/pve-manager/releases/latest)
-
-当前最新安装包为 **v0.5.2**。**v0.6.0** 源码已发布，包含上表中的多主机分组和自动重连改进，可按下方开发步骤自行打包。
-
-1. 在发布页的 **Assets** 中下载 APK。手机和平板共用一个安装包，支持 `arm64-v8a`、`armeabi-v7a` 和 `x86_64`，无需 Google Play 服务（GMS）。
-2. 安装前计算 APK 的 SHA-256，与发布页提供的校验值逐位比对。Windows 用户可在下载目录运行 `Get-FileHash .\*.apk -Algorithm SHA256`。校验值不一致时请勿安装。
-3. 在 Android 设备上打开 APK，按系统提示允许当前浏览器或文件管理器安装应用，完成安装后可关闭该权限。
+**验证范围**　已在 Android 平板和模拟器上验证浅色、深色及横屏双栏，并在真实 PVE 环境验证核心读取、管理和留存试算流程。局域网 WOL、集群在线迁移、暂停与硬断电建议先在测试环境验证。硬断电可能导致数据丢失或文件系统损坏。
 
 ## 界面预览
 
-以下均为演示数据。手机截图展示 v0.6.0，登录图示例中手动开启了「记住密码」。
+以下截图使用模拟数据。
 
-| 手机资源页 | 资源详情 | 登录 |
-| :---: | :---: | :---: |
-| ![按主机查看资源](docs/screenshots/rt2w7_home_390x905.png) | ![查看用量和打开控制台](docs/screenshots/rt2w7_detail_390x843.png) | ![设置主机别名和登录信息](docs/screenshots/r5ynd_login_390x844.png) |
+![平板双栏资源概览](docs/screenshots/pad-overview-light.png)
 
-**Pad 横屏双栏已完成验证**，左侧选择资源，右侧查看详情。下图沿用早期演示样式。
+| 深色资源列表 | 更多操作 | 连接与偏好 |
+| --- | --- | --- |
+| ![深色资源列表](docs/screenshots/phone-home-dark.png) | ![更多操作](docs/screenshots/phone-detail-more.png) | ![连接与偏好](docs/screenshots/phone-conn-pref.png) |
 
-| Pad 横屏双栏 | 节点监控 |
-| :---: | :---: |
-| <img src="docs/screenshots/pad_landscape_flutter_demo.png" alt="资源列表和详情并排显示" width="660"> | <img src="docs/screenshots/node_monitoring_demo.png" alt="节点负载和存储概览" width="200"> |
-
-## 克隆、运行与打包（开发基线）
+## 克隆运行与打包基线
 
 开发基线为 Flutter 3.41.7、Dart 3.11.5（项目约束 `^3.11.5`）和 JDK 17。Android 配置为 `minSdk 24`、`compileSdk 36`、`targetSdk 36`。
 
@@ -72,16 +70,4 @@ jar tf $apk.FullName | Select-String 'AssetManifest\.bin|assets/icons/|\.(ttf|ot
 
 发布脚本将 APK 和 `SHA256SUMS.txt` 写入 `dist\`。发布前逐项确认 APK 内有 `AssetManifest.bin`、`assets/icons/` 下的图标和字体文件。
 
----
-
-**版本记录** · [v0.6.0](docs/release-v0.6.0.md) · [v0.5.2](docs/release-v0.5.2.md)
-
-### 反馈
-
-欢迎通过 [Issues](https://github.com/sanduo-656/pve-manager/issues) 反馈问题或提出功能需求。请勿提交密码、Ticket、验证码或未脱敏的管理网络信息。
-
-PVE 管家是独立的第三方项目，与 Proxmox Server Solutions GmbH 无隶属关系。
-
-### 授权说明
-
-项目当前尚未指定整体开源许可证。随项目分发的字体和图标各有授权文件：[Noto Sans SC / SIL OFL](assets/fonts/OFL.txt)、[Inter / SIL OFL](assets/fonts/Inter-OFL.txt)、[Lucide 图标授权](assets/icons/LICENSE)。第三方组件的授权以各组件声明为准。
+随附资源分别遵循 [Noto Sans SC / SIL OFL](assets/fonts/OFL.txt)、[Inter / SIL OFL](assets/fonts/Inter-OFL.txt) 和 [Lucide 图标授权](assets/icons/LICENSE)。通过 [Issues](https://github.com/sanduo-656/pve-manager/issues) 反馈时，请移除凭据和管理网络信息。
